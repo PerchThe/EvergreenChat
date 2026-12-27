@@ -92,6 +92,15 @@ public final class SpriteUtil {
 
     private SpriteUtil() {}
 
+    public static boolean containsSprite(String text) {
+        if (text == null || !text.contains(":")) return false;
+        java.util.regex.Matcher m = TOKEN_PATTERN.matcher(text);
+        while (m.find()) {
+            if (resolveSprite(m.group(1)) != null) return true;
+        }
+        return false;
+    }
+
     public static Component applySprites(Component input, int maxReplacements) {
         if (input == null) return Component.empty();
         AtomicInteger count = new AtomicInteger(0);

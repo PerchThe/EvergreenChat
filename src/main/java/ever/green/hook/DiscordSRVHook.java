@@ -2,6 +2,7 @@ package ever.green.hook;
 
 import ever.green.Chat;
 import ever.green.util.FormatUtil;
+import ever.green.util.SpriteUtil;
 import github.scarsz.discordsrv.api.Subscribe;
 import github.scarsz.discordsrv.api.events.DiscordGuildMessagePostProcessEvent;
 import org.bukkit.Bukkit;
@@ -56,9 +57,32 @@ public class DiscordSRVHook {
         String defaultGlobal = plugin.getConfig().getString("channels.defaultGlobal", "Global");
         String globalId = plugin.getConfig().getString("channels.list." + defaultGlobal + ".discordID");
 
-        // 2. THE FIX: Completely ignore the Global Channel exactly like your old code did!
-        // This lets DiscordSRV broadcast it normally so InteractiveChat can inject its Map Images.
-        if (globalId != null && globalId.equals(channelId)) return;
+        // 2. For the Global Channel, let DiscordSRV handle it normally so InteractiveChat can inject Map Images,
+        //    UNLESS there are no attachments and the message contains a :item:/:username: sprite token.
+        if (globalId != null && globalId.equals(channelId)) {
+            boolean hasAttachments = event.getMessage() != null && !event.getMessage().getAttachments().isEmpty();
+            String rawMsg = event.getMessage() != null ? event.getMessage().getContentDisplay() : "";
+            if (hasAttachments || !SpriteUtil.containsSprite(rawMsg)) {
+                return;
+            }
+            event.setCancelled(true);
+            String fmt = plugin.getConfig().getString("channels.list." + defaultGlobal + ".fromDiscordFormat", "&#7289daDISCORD &8| &f{user}: &f{message}");
+            String user = event.getMember() != null ? event.getMember().getEffectiveName() : "Discord";
+            String escaped = FormatUtil.escapeMiniMessage(rawMsg);
+            if (plugin.getEmojiManager() != null) {
+                escaped = plugin.getEmojiManager().processToMiniMessage(escaped);
+            }
+            net.kyori.adventure.text.Component built = SpriteUtil.applySprites(
+                    FormatUtil.format(fmt.replace("{user}", user).replace("{message}", escaped)), 6);
+            String perm = plugin.getConfig().getString("channels.list." + defaultGlobal + ".permission");
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                if (perm == null || perm.isBlank() || p.hasPermission(perm)) {
+                    p.sendMessage(built);
+                }
+            }
+            Bukkit.getConsoleSender().sendMessage(built);
+            return;
+        }
 
         // 3. Manually reconstruct messages for secondary channels (Staff, Local, etc)
         for (String ch : plugin.getChannelManager().getAvailableChannels()) {
@@ -77,7 +101,7 @@ public class DiscordSRVHook {
             msg = FormatUtil.escapeMiniMessage(msg);
 
             String rawFormat = fmt.replace("{user}", user).replace("{message}", msg);
-            net.kyori.adventure.text.Component built = FormatUtil.format(rawFormat);
+            net.kyori.adventure.text.Component built = SpriteUtil.applySprites(FormatUtil.format(rawFormat), 6);
 
             String perm = plugin.getConfig().getString("channels.list." + ch + ".permission");
             for (Player p : Bukkit.getOnlinePlayers()) {
