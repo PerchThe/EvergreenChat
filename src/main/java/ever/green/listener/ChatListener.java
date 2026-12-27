@@ -230,7 +230,10 @@ public class ChatListener implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onChat(AsyncPlayerChatEvent event) {
         Player player = event.getPlayer();
-        if (isCapturingTags(player)) return;
+        if (isCapturingTags(player)) {
+            event.setCancelled(true);
+            return;
+        }
 
         event.setCancelled(true);
         String rawMessage = FormatUtil.stripMagicCodes(event.getMessage());

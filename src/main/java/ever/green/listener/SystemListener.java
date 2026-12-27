@@ -5,6 +5,7 @@ import ever.green.util.FormatUtil;
 import io.papermc.paper.advancement.AdvancementDisplay;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextReplacementConfig;
+import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -60,8 +61,14 @@ public class SystemListener implements Listener {
         } else {
             String rawFormat = plugin.getConfig().getString("advancements.format", " has made the advancement [%advancement%]");
             String plainTitle = PlainTextComponentSerializer.plainText().serialize(display.title());
+            String loreColor = plugin.getConfig().getString("advancements.lore-color", "&7");
 
-            Component titleComp = FormatUtil.format(FormatUtil.escapeMiniMessage(plainTitle));
+            Component advancementTooltip = display.title()
+                    .append(Component.newline())
+                    .append(FormatUtil.format(loreColor).append(display.description()));
+
+            Component titleComp = FormatUtil.format(FormatUtil.escapeMiniMessage(plainTitle))
+                    .hoverEvent(HoverEvent.showText(advancementTooltip));
             message = FormatUtil.parse(event.getPlayer(), rawFormat).replaceText(TextReplacementConfig.builder()
                     .matchLiteral("[%advancement%]")
                     .replacement(titleComp)
