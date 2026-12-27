@@ -43,10 +43,30 @@ public class SpritesCommand implements CommandExecutor, TabCompleter {
             new Tab("hud", "HUD", SpriteUtil.HUD_GUI_SPRITES.keySet()),
             new Tab("effects", "Effects", SpriteUtil.EFFECT_SPRITES.keySet()),
             new Tab("particles", "Particles", SpriteUtil.PARTICLE_SPRITES.keySet()),
-            new Tab("maps", "Maps", SpriteUtil.MAP_SPRITES.keySet()),
-            new Tab("paintings", "Art", SpriteUtil.PAINTING_SPRITES.keySet()),
+            new Tab("maps", "Maps", buildMapAndBannerTokens()),
+            new Tab("paintings", "Art", buildAllPaintingTokens()),
             new Tab("shortcuts", "Shortcuts", SpriteUtil.SHORTCUTS.keySet())
     );
+
+    private static List<String> buildMapAndBannerTokens() {
+        List<String> list = new ArrayList<>(SpriteUtil.MAP_SPRITES.keySet());
+        for (String color : SpriteUtil.BANNER_COLORS) {
+            list.add(color + "_banner");
+        }
+        return Collections.unmodifiableList(list);
+    }
+
+    private static List<String> buildAllPaintingTokens() {
+        List<String> list = new ArrayList<>();
+        for (String p : SpriteUtil.ALL_VANILLA_PAINTINGS) {
+            if (SpriteUtil.PAINTING_SPRITES.containsKey(p)) {
+                list.add(p);
+            } else {
+                list.add("painting_" + p);
+            }
+        }
+        return Collections.unmodifiableList(list);
+    }
 
     public SpritesCommand(Chat plugin) {
         this.plugin = plugin;

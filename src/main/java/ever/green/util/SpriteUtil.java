@@ -349,7 +349,7 @@ public final class SpriteUtil {
             "wasteland", "wasteland"
     );
 
-    private static final Set<String> ALL_VANILLA_PAINTINGS = Set.of(
+    public static final Set<String> ALL_VANILLA_PAINTINGS = new LinkedHashSet<>(List.of(
             "alban", "aztec", "aztec2", "back", "backyard", "baroque", "bomb", "bouquet",
             "burning_skull", "bust", "cavebird", "changing", "cotan", "courbet", "creebet",
             "donkey_kong", "earth", "endboss", "fern", "fighters", "finding", "fire", "graham",
@@ -357,12 +357,12 @@ public final class SpriteUtil {
             "pigscene", "plant", "pointer", "pond", "pool", "prairie_ride", "sea", "skeleton",
             "skull_and_roses", "stage", "sunflowers", "sunset", "tides", "unpacked", "void",
             "wanderer", "wasteland", "water", "wind", "wither"
-    );
+    ));
 
-    private static final Set<String> BANNER_COLORS = Set.of(
-            "black", "blue", "brown", "cyan", "gray", "green", "light_blue", "light_gray",
-            "lime", "magenta", "orange", "pink", "purple", "red", "white", "yellow"
-    );
+    public static final Set<String> BANNER_COLORS = new LinkedHashSet<>(List.of(
+            "white", "light_gray", "gray", "black", "brown", "red", "orange", "yellow",
+            "lime", "green", "cyan", "light_blue", "blue", "purple", "magenta", "pink"
+    ));
 
     private static final Set<String> WOOD_TYPES = Set.of(
             "oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove",
