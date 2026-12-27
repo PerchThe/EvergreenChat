@@ -1,5 +1,8 @@
 package ever.green;
 
+import ever.green.announcements.AutoAnnouncementManager;
+import ever.green.announcements.InfiniteAnnouncementsCommand;
+import ever.green.announcements.InfiniteAnnouncementsPapi;
 import ever.green.command.AnnounceCommand;
 import ever.green.command.ChatCommand;
 import ever.green.command.ChannelCommand;
@@ -27,6 +30,7 @@ public class Chat extends JavaPlugin {
 
     private ChannelManager channelManager;
     private ActiveMessageManager activeMessageManager;
+    private AutoAnnouncementManager autoAnnouncementManager;
     private DiscordSRVHook discordHook;
     private Emojis emojiManager;
 
@@ -42,6 +46,7 @@ public class Chat extends JavaPlugin {
             this.channelManager.initializePlayer(online);
         }
         this.activeMessageManager = new ActiveMessageManager(this);
+        this.autoAnnouncementManager = new AutoAnnouncementManager(this);
         this.discordHook = new DiscordSRVHook(this);
 
         this.emojiManager = new Emojis(this);
@@ -49,6 +54,7 @@ public class Chat extends JavaPlugin {
 
         if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             new PapiExpansion(this).register();
+            new InfiniteAnnouncementsPapi(this.autoAnnouncementManager).register();
         }
 
         PluginManager pm = getServer().getPluginManager();
@@ -57,6 +63,7 @@ public class Chat extends JavaPlugin {
         pm.registerEvents(new SystemListener(this), this);
         pm.registerEvents(new SleepListener(this), this);
         pm.registerEvents(new SpriteListener(this), this);
+        pm.registerEvents(this.autoAnnouncementManager, this);
 
         getCommand("evergreenchat").setExecutor(new ChatCommand(this));
 
@@ -65,6 +72,13 @@ public class Chat extends JavaPlugin {
         getCommand("messageactionbar").setExecutor(announceCommand);
         getCommand("messagebossbar").setExecutor(announceCommand);
         getCommand("dismiss").setExecutor(announceCommand);
+
+        InfiniteAnnouncementsCommand iaCmd = new InfiniteAnnouncementsCommand(this, this.autoAnnouncementManager);
+        var iaPluginCmd = getCommand("infiniteannouncements");
+        if (iaPluginCmd != null) {
+            iaPluginCmd.setExecutor(iaCmd);
+            iaPluginCmd.setTabCompleter(iaCmd);
+        }
 
         SpritesCommand spritesCommand = new SpritesCommand(this);
         var emojisCmd = getCommand("emojis");
@@ -81,6 +95,7 @@ public class Chat extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (autoAnnouncementManager != null) autoAnnouncementManager.shutdown();
         if (activeMessageManager != null) activeMessageManager.shutdown();
         if (channelManager != null) channelManager.saveData();
         if (discordHook != null) discordHook.unregister();
@@ -115,6 +130,7 @@ public class Chat extends JavaPlugin {
         reloadConfig();
         messagesConfig = YamlConfiguration.loadConfiguration(messagesFile);
         if (emojiManager != null) emojiManager.reload();
+        if (autoAnnouncementManager != null) autoAnnouncementManager.reload();
         registerDynamicCommands(); // Re-register commands if config changes!
     }
 

@@ -24,6 +24,23 @@ commands:
   emojis:
     description: Browse clickable emojis, kaomojis, mob faces, and Minecraft sprites for chat, signs, books, and tags.
     aliases: [emoji, sprites, sprite]
+  infiniteannouncements:
+    description: Manage or toggle scheduled server announcements.
+    aliases: [ia]
+    usage: /ia <toggle|reload|send|list>
   customadvancements.suppress:
     description: Hides advancement notifications in chat
     default: false
+permissions:
+  infinite.announcements.toggle:
+    description: Toggle scheduled announcements or sounds.
+    default: true
+  infinite.announcements.reload:
+    description: Reload scheduled announcements.
+    default: op
+  infinite.announcements.send:
+    description: Send a scheduled announcement immediately.
+    default: op
+  infinite.announcements.admin:
+    description: Full scheduled announcements admin access.
+    default: op
