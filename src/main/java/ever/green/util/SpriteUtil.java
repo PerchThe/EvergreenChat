@@ -807,6 +807,7 @@ public final class SpriteUtil {
     private static boolean useItemAtlas(Material mat, String key) {
         if (!mat.isBlock()) return true;
         if (ITEM_ATLAS_BLOCKS.contains(key)) return true;
+        if (key.equals("jack_o_lantern") || key.equals("sea_lantern")) return false;
         return key.endsWith("_door")
                 || key.endsWith("_sign")
                 || key.endsWith("_candle")
