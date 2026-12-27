@@ -62,10 +62,17 @@ public class ChatListener implements Listener {
         return count % 50 == 1;
     }
 
+    private Plugin getTagsPlugin() {
+        Plugin tags = Bukkit.getPluginManager().getPlugin("EvergreenTags");
+        if (tags != null && tags.isEnabled()) return tags;
+        tags = Bukkit.getPluginManager().getPlugin("PerchTags");
+        return (tags != null && tags.isEnabled()) ? tags : null;
+    }
+
     private boolean isCapturingTags(Player player) {
         try {
-            Plugin tags = Bukkit.getPluginManager().getPlugin("PerchTags");
-            if (tags == null || !tags.isEnabled()) return false;
+            Plugin tags = getTagsPlugin();
+            if (tags == null) return false;
             Method getAdd = tags.getClass().getMethod("getAddTagCommand");
             Object addCmd = getAdd.invoke(tags);
             if (addCmd == null) return false;
@@ -78,8 +85,8 @@ public class ChatListener implements Listener {
 
     private Component resolvePerchTag(String uniqueId) {
         try {
-            Plugin pl = Bukkit.getPluginManager().getPlugin("PerchTags");
-            if (pl == null || !pl.isEnabled()) return Component.empty();
+            Plugin pl = getTagsPlugin();
+            if (pl == null) return Component.empty();
             Method m = pl.getClass().getMethod("getTagComponentById", String.class);
             Object out = m.invoke(pl, uniqueId);
             if (out instanceof Component c) return c;

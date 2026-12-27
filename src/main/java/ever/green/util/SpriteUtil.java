@@ -373,26 +373,27 @@ public final class SpriteUtil {
             "shield", "player_head", "ender_chest"
     );
 
-    private static final Map<String, String> ITEM_SPRITE_OVERRIDES = Map.of(
-            "crossbow", "item/crossbow_standby",
-            "compass", "item/compass_16",
-            "recovery_compass", "item/recovery_compass_16",
-            "clock", "item/clock_00"
+    private static final Map<String, String> ITEM_SPRITE_OVERRIDES = Map.ofEntries(
+            Map.entry("crossbow", "item/crossbow_standby"),
+            Map.entry("compass", "item/compass_16"),
+            Map.entry("recovery_compass", "item/recovery_compass_16"),
+            Map.entry("clock", "item/clock_00"),
+            Map.entry("enchanted_golden_apple", "item/golden_apple"),
+            Map.entry("debug_stick", "item/stick"),
+            Map.entry("light", "item/light_15"),
+            Map.entry("tipped_arrow", "item/arrow"),
+            Map.entry("chain", "item/iron_chain")
     );
 
     private static final Set<String> ITEM_ATLAS_BLOCKS = Set.of(
             "cake", "campfire", "soul_campfire", "lantern", "soul_lantern", "bell",
             "flower_pot", "hopper", "cauldron", "brewing_stand", "repeater", "comparator",
-            "chain", "iron_chain", "torch", "redstone_torch", "soul_torch", "copper_torch",
-            "bamboo", "sugar_cane", "kelp", "seagrass", "string", "wheat", "nether_wart",
-            "sweet_berries", "glow_berries", "cocoa_beans", "carrot", "potato", "beetroot",
-            "melon_seeds", "pumpkin_seeds", "torchflower_seeds", "pitcher_pod",
-            "pink_petals", "leaf_litter", "wildflowers", "firefly_bush", "bush",
-            "cactus_flower", "pointed_dripstone", "barrier", "light", "structure_void",
-            "redstone", "lever", "tripwire_hook", "flower_banner_pattern", "iron_bars",
-            "cobweb", "ladder", "scaffolding", "vine", "glow_lichen", "hanging_roots",
-            "frogspawn", "turtle_egg", "sniffer_egg", "dragon_egg", "sea_pickle",
-            "conduit", "end_rod", "lightning_rod", "heavy_core", "decorated_pot"
+            "iron_chain", "bamboo", "sugar_cane", "kelp", "seagrass", "string", "wheat",
+            "nether_wart", "sweet_berries", "glow_berries", "cocoa_beans", "carrot",
+            "potato", "beetroot", "melon_seeds", "pumpkin_seeds", "torchflower_seeds",
+            "pitcher_pod", "pink_petals", "leaf_litter", "wildflowers", "firefly_bush",
+            "pointed_dripstone", "barrier", "structure_void", "redstone",
+            "flower_banner_pattern", "turtle_egg", "sniffer_egg", "sea_pickle"
     );
 
     private static final Map<String, String> BLOCK_SPRITE_OVERRIDES = Map.ofEntries(
@@ -445,7 +446,44 @@ public final class SpriteUtil {
             Map.entry("red_sandstone", "block/red_sandstone"),
             Map.entry("quartz_block", "block/quartz_block_side"),
             Map.entry("smooth_quartz", "block/quartz_block_bottom"),
-            Map.entry("purpur_block", "block/purpur_block")
+            Map.entry("purpur_block", "block/purpur_block"),
+            Map.entry("azalea", "block/azalea_side"),
+            Map.entry("flowering_azalea", "block/flowering_azalea_side"),
+            Map.entry("command_block", "block/command_block_front"),
+            Map.entry("chain_command_block", "block/chain_command_block_front"),
+            Map.entry("repeating_command_block", "block/repeating_command_block_front"),
+            Map.entry("chipped_anvil", "block/chipped_anvil_top"),
+            Map.entry("damaged_anvil", "block/damaged_anvil_top"),
+            Map.entry("daylight_detector", "block/daylight_detector_side"),
+            Map.entry("dirt_path", "block/dirt_path_side"),
+            Map.entry("dried_ghast", "block/dried_ghast_hydration_0_top"),
+            Map.entry("enchanting_table", "block/enchanting_table_side"),
+            Map.entry("end_portal_frame", "block/end_portal_frame_side"),
+            Map.entry("honey_block", "block/honey_block_side"),
+            Map.entry("jigsaw", "block/jigsaw_top"),
+            Map.entry("large_fern", "block/large_fern_top"),
+            Map.entry("lilac", "block/lilac_top"),
+            Map.entry("magma_block", "block/magma"),
+            Map.entry("mangrove_roots", "block/mangrove_roots_side"),
+            Map.entry("muddy_mangrove_roots", "block/muddy_mangrove_roots_side"),
+            Map.entry("ochre_froglight", "block/ochre_froglight_side"),
+            Map.entry("pearlescent_froglight", "block/pearlescent_froglight_side"),
+            Map.entry("verdant_froglight", "block/verdant_froglight_side"),
+            Map.entry("peony", "block/peony_top"),
+            Map.entry("rose_bush", "block/rose_bush_top"),
+            Map.entry("purpur_pillar", "block/purpur_pillar_side"),
+            Map.entry("quartz_pillar", "block/quartz_pillar_side"),
+            Map.entry("reinforced_deepslate", "block/reinforced_deepslate_side"),
+            Map.entry("scaffolding", "block/scaffolding_side"),
+            Map.entry("shelf_mushroom", "block/shelf_mushroom_particle"),
+            Map.entry("smooth_red_sandstone", "block/red_sandstone_top"),
+            Map.entry("smooth_sandstone", "block/sandstone_top"),
+            Map.entry("snow_block", "block/snow"),
+            Map.entry("sunflower", "block/sunflower_front"),
+            Map.entry("suspicious_gravel", "block/suspicious_gravel_0"),
+            Map.entry("suspicious_sand", "block/suspicious_sand_0"),
+            Map.entry("tall_grass", "block/tall_grass_top"),
+            Map.entry("target", "block/target_side")
     );
 
     static {
@@ -737,6 +775,17 @@ public final class SpriteUtil {
             }
         }
 
+        // Infested blocks share their normal stone texture; *_wood -> *_log; *_hyphae -> *_stem
+        if (key.startsWith("infested_")) {
+            key = key.substring("infested_".length());
+        }
+        if (key.endsWith("_wood")) {
+            return Component.object(ObjectContents.sprite(BLOCKS_ATLAS, Key.key("minecraft", "block/" + key.substring(0, key.length() - "_wood".length()) + "_log")));
+        }
+        if (key.endsWith("_hyphae")) {
+            return Component.object(ObjectContents.sprite(BLOCKS_ATLAS, Key.key("minecraft", "block/" + key.substring(0, key.length() - "_hyphae".length()) + "_stem")));
+        }
+
         // Standard items / item-atlas blocks
         if (useItemAtlas(mat, key)) {
             return Component.object(ObjectContents.sprite(ITEMS_ATLAS, Key.key("minecraft", "item/" + key)));
@@ -811,11 +860,7 @@ public final class SpriteUtil {
         return key.endsWith("_door")
                 || key.endsWith("_sign")
                 || key.endsWith("_candle")
-                || key.endsWith("_sapling")
-                || key.endsWith("_torch")
                 || key.endsWith("_lantern")
-                || key.endsWith("_chain")
-                || key.endsWith("_rails")
-                || key.endsWith("_rail");
+                || key.endsWith("_chain");
     }
 }
