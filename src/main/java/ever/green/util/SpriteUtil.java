@@ -5,7 +5,10 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextReplacementConfig;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.object.ObjectContents;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.entity.Player;
 
 import java.util.Locale;
 import java.util.Map;
@@ -14,12 +17,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
 /**
- * Converts :material_name: and :head:Username tokens into Minecraft 26.x
+ * Converts :material_name: and :username: (or :head:username) tokens into Minecraft 26.x
  * Adventure ObjectContents sprites (items/blocks atlas) and player head objects.
  */
 public final class SpriteUtil {
 
-    private static final Pattern TOKEN_PATTERN = Pattern.compile(":(head:[A-Za-z0-9_]{3,16}|[a-z0-9_]{2,48}):");
+    private static final Pattern TOKEN_PATTERN = Pattern.compile(":(head:[A-Za-z0-9_]{3,16}|[A-Za-z0-9_]{2,48}):");
     private static final Key ITEMS_ATLAS = Key.key("minecraft", "items");
     private static final Key BLOCKS_ATLAS = Key.key("minecraft", "blocks");
 
@@ -121,20 +124,33 @@ public final class SpriteUtil {
 
         String lower = token.toLowerCase(Locale.ROOT);
         Material mat = Material.matchMaterial(lower);
-        if (mat == null || mat.isAir() || !mat.isItem()) {
-            return null;
+        if (mat != null && !mat.isAir() && mat.isItem()) {
+            String key = mat.getKey().getKey();
+            Component obj;
+            if (useItemAtlas(mat, key)) {
+                obj = Component.object(ObjectContents.sprite(ITEMS_ATLAS, Key.key("minecraft", "item/" + key)));
+            } else {
+                String spritePath = BLOCK_SPRITE_OVERRIDES.getOrDefault(key, "block/" + key);
+                obj = Component.object(ObjectContents.sprite(BLOCKS_ATLAS, Key.key("minecraft", spritePath)));
+            }
+            return obj.hoverEvent(HoverEvent.showText(Component.text(":" + key + ":")));
         }
 
-        String key = mat.getKey().getKey();
-        Component obj;
-        if (useItemAtlas(mat, key)) {
-            obj = Component.object(ObjectContents.sprite(ITEMS_ATLAS, Key.key("minecraft", "item/" + key)));
-        } else {
-            String spritePath = BLOCK_SPRITE_OVERRIDES.getOrDefault(key, "block/" + key);
-            obj = Component.object(ObjectContents.sprite(BLOCKS_ATLAS, Key.key("minecraft", spritePath)));
+        // :username: -> player head for online or known server players (O(1) cached lookup)
+        if (token.matches("[A-Za-z0-9_]{3,16}")) {
+            Player online = Bukkit.getPlayerExact(token);
+            if (online != null) {
+                return Component.object(ObjectContents.playerHead(online.getName()))
+                        .hoverEvent(HoverEvent.showText(Component.text(online.getName())));
+            }
+            OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(token);
+            if (cached != null && cached.getName() != null) {
+                return Component.object(ObjectContents.playerHead(cached.getName()))
+                        .hoverEvent(HoverEvent.showText(Component.text(cached.getName())));
+            }
         }
 
-        return obj.hoverEvent(HoverEvent.showText(Component.text(":" + key + ":")));
+        return null;
     }
 
     private static boolean useItemAtlas(Material mat, String key) {
