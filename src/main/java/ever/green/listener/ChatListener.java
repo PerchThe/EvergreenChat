@@ -2,6 +2,7 @@ package ever.green.listener;
 
 import ever.green.Chat;
 import ever.green.util.FormatUtil;
+import ever.green.util.SpriteUtil;
 import me.ryanhamshire.GriefPrevention.GriefPrevention;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextReplacementConfig;
@@ -165,6 +166,7 @@ public class ChatListener implements Listener {
                         .matchLiteral(full).replacement(tagComp).build());
             }
         }
+        comp = SpriteUtil.applySprites(comp, 6);
         return comp;
     }
 

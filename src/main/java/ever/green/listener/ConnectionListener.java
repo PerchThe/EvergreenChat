@@ -12,16 +12,41 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class ConnectionListener implements Listener {
 
     private final Chat plugin;
     private final Random random = new Random();
+    private final Map<UUID, Deque<Long>> recentEvents = new ConcurrentHashMap<>();
 
     public ConnectionListener(Chat plugin) {
         this.plugin = plugin;
+    }
+
+    private boolean isRateLimited(UUID uuid) {
+        int maxEvents = plugin.getConfig().getInt("join_messages.rate_limit.max_events", 4);
+        long windowMillis = plugin.getConfig().getLong("join_messages.rate_limit.window_seconds", 300L) * 1000L;
+        if (maxEvents <= 0 || windowMillis <= 0L) return false;
+
+        long now = System.currentTimeMillis();
+        Deque<Long> timestamps = recentEvents.computeIfAbsent(uuid, k -> new ArrayDeque<>());
+        synchronized (timestamps) {
+            while (!timestamps.isEmpty() && now - timestamps.peekFirst() > windowMillis) {
+                timestamps.pollFirst();
+            }
+            if (timestamps.size() >= maxEvents) {
+                return true;
+            }
+            timestamps.addLast(now);
+            return false;
+        }
     }
 
     private String getRandomMessage(ConfigurationSection section, String path) {
@@ -64,7 +89,7 @@ public class ConnectionListener implements Listener {
                         String line = plugin.getConfig().getString("join_messages.first-join.format");
                         if (line != null) Bukkit.broadcast(FormatUtil.parse(player, line));
                     }
-                } else {
+                } else if (!isRateLimited(player.getUniqueId())) {
                     String msg = null;
                     ConfigurationSection custom = plugin.getConfig().getConfigurationSection("join_messages.custom_messages");
                     if (custom != null) {
@@ -104,8 +129,10 @@ public class ConnectionListener implements Listener {
             event.quitMessage(null);
         } else if (mode.equals("CUSTOM")) {
             event.quitMessage(null);
-            String msg = getRandomMessage(plugin.getConfig(), "quit_messages.format");
-            if (msg != null) Bukkit.broadcast(FormatUtil.parse(player, msg));
+            if (!isRateLimited(player.getUniqueId())) {
+                String msg = getRandomMessage(plugin.getConfig(), "quit_messages.format");
+                if (msg != null) Bukkit.broadcast(FormatUtil.parse(player, msg));
+            }
         }
     }
 }
