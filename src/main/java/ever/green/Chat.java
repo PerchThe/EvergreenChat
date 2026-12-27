@@ -52,7 +52,7 @@ public class Chat extends JavaPlugin {
         pm.registerEvents(new ChatListener(this), this);
         pm.registerEvents(new SystemListener(this), this);
         pm.registerEvents(new SleepListener(this), this);
-        pm.registerEvents(new SpriteListener(), this);
+        pm.registerEvents(new SpriteListener(this), this);
 
         getCommand("evergreenchat").setExecutor(new ChatCommand(this));
 
