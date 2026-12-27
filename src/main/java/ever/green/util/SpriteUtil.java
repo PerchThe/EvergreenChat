@@ -5,6 +5,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextReplacementConfig;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.object.ObjectContents;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
@@ -136,17 +137,31 @@ public final class SpriteUtil {
             return obj.hoverEvent(HoverEvent.showText(Component.text(":" + key + ":")));
         }
 
-        // :username: -> player head for online or known server players (O(1) cached lookup)
-        if (token.matches("[A-Za-z0-9_]{3,16}")) {
+        // :username: or :nickname: -> player head for online or known server players
+        if (token.matches("[A-Za-z0-9_]{2,16}")) {
             Player online = Bukkit.getPlayerExact(token);
+            if (online == null) {
+                for (Player candidate : Bukkit.getOnlinePlayers()) {
+                    String plainDisplay = PlainTextComponentSerializer.plainText().serialize(candidate.displayName());
+                    if (plainDisplay.startsWith("~")) {
+                        plainDisplay = plainDisplay.substring(1);
+                    }
+                    if (plainDisplay.equalsIgnoreCase(token)) {
+                        online = candidate;
+                        break;
+                    }
+                }
+            }
             if (online != null) {
                 return Component.object(ObjectContents.playerHead(online.getName()))
                         .hoverEvent(HoverEvent.showText(Component.text(online.getName())));
             }
-            OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(token);
-            if (cached != null && cached.getName() != null) {
-                return Component.object(ObjectContents.playerHead(cached.getName()))
-                        .hoverEvent(HoverEvent.showText(Component.text(cached.getName())));
+            if (token.length() >= 3) {
+                OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(token);
+                if (cached != null && cached.getName() != null) {
+                    return Component.object(ObjectContents.playerHead(cached.getName()))
+                            .hoverEvent(HoverEvent.showText(Component.text(cached.getName())));
+                }
             }
         }
 
