@@ -10,6 +10,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.Sign;
 import org.bukkit.block.sign.Side;
 import org.bukkit.block.sign.SignSide;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -18,6 +19,7 @@ import org.bukkit.event.block.SignChangeEvent;
 import org.bukkit.event.inventory.PrepareAnvilEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerEditBookEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BookMeta;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -55,7 +57,7 @@ public class SpriteListener implements Listener {
             Component line = event.line(i);
             if (line == null) continue;
             String plain = PlainTextComponentSerializer.plainText().serialize(line);
-            if (SpriteUtil.containsSprite(plain)) {
+            if (SpriteUtil.containsEmojiOrSprite(plain)) {
                 hasSpriteToken = true;
                 break;
             }
@@ -71,7 +73,7 @@ public class SpriteListener implements Listener {
             boolean changed = false;
             for (int i = 0; i < 4; i++) {
                 Component line = signSide.line(i);
-                Component replaced = SpriteUtil.applySprites(line, 4);
+                Component replaced = SpriteUtil.applyEmojisAndSprites(line, 4);
                 if (!replaced.equals(line)) {
                     signSide.line(i, replaced);
                     changed = true;
@@ -97,7 +99,7 @@ public class SpriteListener implements Listener {
         boolean hasSpriteToken = false;
         for (Component page : meta.pages()) {
             String plain = PlainTextComponentSerializer.plainText().serialize(page);
-            if (SpriteUtil.containsSprite(plain)) {
+            if (SpriteUtil.containsEmojiOrSprite(plain)) {
                 hasSpriteToken = true;
                 break;
             }
@@ -118,7 +120,7 @@ public class SpriteListener implements Listener {
             boolean changed = false;
 
             for (Component page : pages) {
-                Component replaced = SpriteUtil.applySprites(page, 8);
+                Component replaced = SpriteUtil.applyEmojisAndSprites(page, 8);
                 if (!replaced.equals(page)) {
                     changed = true;
                 }
@@ -153,12 +155,39 @@ public class SpriteListener implements Listener {
 
         Component name = meta.displayName();
         if (name == null) return;
-        Component replaced = SpriteUtil.applySprites(name, 4);
+        Component replaced = SpriteUtil.applyEmojisAndSprites(name, 4);
         if (!replaced.equals(name)) {
             meta.displayName(replaced);
             result.setItemMeta(meta);
             event.setResult(result);
         }
+    }
+
+    /**
+     * Also ensure applying a Name Tag to a mob converts any emoji/sprite tokens on the mob's custom name
+     * (covers pre-existing nametags or anvil plugins that preserve raw text).
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onNameTagApply(PlayerInteractEntityEvent event) {
+        ItemStack item = event.getPlayer().getInventory().getItem(event.getHand());
+        if (item == null || item.getType() != Material.NAME_TAG || !item.hasItemMeta()) return;
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null || !meta.hasDisplayName()) return;
+        Component tagName = meta.displayName();
+        if (tagName == null) return;
+        String plain = PlainTextComponentSerializer.plainText().serialize(tagName);
+        if (!SpriteUtil.containsEmojiOrSprite(plain)) return;
+
+        Entity target = event.getRightClicked();
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!target.isValid()) return;
+            Component current = target.customName();
+            if (current == null) return;
+            Component replaced = SpriteUtil.applyEmojisAndSprites(current, 4);
+            if (!replaced.equals(current)) {
+                target.customName(replaced);
+            }
+        });
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -169,7 +198,6 @@ public class SpriteListener implements Listener {
 
         String cmd = msg.substring(0, space).toLowerCase(Locale.ROOT);
         if (!ITEM_TEXT_COMMANDS.contains(cmd)) return;
-        if (!msg.contains(":")) return;
 
         Player player = event.getPlayer();
         Bukkit.getScheduler().runTask(plugin, () -> {
@@ -184,7 +212,7 @@ public class SpriteListener implements Listener {
             if (meta.hasDisplayName()) {
                 Component name = meta.displayName();
                 if (name != null) {
-                    Component replaced = SpriteUtil.applySprites(name, 4);
+                    Component replaced = SpriteUtil.applyEmojisAndSprites(name, 4);
                     if (!replaced.equals(name)) {
                         meta.displayName(replaced);
                         changed = true;
@@ -198,7 +226,7 @@ public class SpriteListener implements Listener {
                     List<Component> updated = new ArrayList<>(lore.size());
                     boolean loreChanged = false;
                     for (Component line : lore) {
-                        Component replaced = SpriteUtil.applySprites(line, 4);
+                        Component replaced = SpriteUtil.applyEmojisAndSprites(line, 4);
                         if (!replaced.equals(line)) {
                             loreChanged = true;
                         }

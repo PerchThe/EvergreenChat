@@ -1,5 +1,7 @@
 package ever.green.util;
 
+import ever.green.Chat;
+import ever.green.Emojis;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextReplacementConfig;
@@ -469,6 +471,41 @@ public final class SpriteUtil {
             if (resolveSprite(m.group(1)) != null) return true;
         }
         return false;
+    }
+
+    public static boolean containsEmojiOrSprite(String text) {
+        if (text == null || text.isEmpty()) return false;
+        if (containsSprite(text)) return true;
+        Chat chat = Chat.getInstance();
+        if (chat != null && chat.getEmojiManager() != null) {
+            for (Emojis.EmojiEntry entry : chat.getEmojiManager().getEntries()) {
+                if (text.contains(entry.token())) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Applies classic emojis (from emojis.yml) AND Minecraft 26.x sprites onto an Adventure Component,
+     * preserving existing formatting, colors, and newlines.
+     */
+    public static Component applyEmojisAndSprites(Component input, int maxSprites) {
+        if (input == null) return Component.empty();
+        Component out = input;
+        Chat chat = Chat.getInstance();
+        if (chat != null && chat.getEmojiManager() != null) {
+            String plain = PlainTextComponentSerializer.plainText().serialize(out);
+            for (Emojis.EmojiEntry entry : chat.getEmojiManager().getEntries()) {
+                if (plain.contains(entry.token())) {
+                    Component replacement = FormatUtil.format(entry.output());
+                    out = out.replaceText(TextReplacementConfig.builder()
+                            .matchLiteral(entry.token())
+                            .replacement(replacement)
+                            .build());
+                }
+            }
+        }
+        return applySprites(out, maxSprites);
     }
 
     public static Component applySprites(Component input, int maxReplacements) {
