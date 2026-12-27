@@ -38,6 +38,9 @@ public class Chat extends JavaPlugin {
         createMessagesConfig();
 
         this.channelManager = new ChannelManager(this);
+        for (org.bukkit.entity.Player online : getServer().getOnlinePlayers()) {
+            this.channelManager.initializePlayer(online);
+        }
         this.activeMessageManager = new ActiveMessageManager(this);
         this.discordHook = new DiscordSRVHook(this);
 
