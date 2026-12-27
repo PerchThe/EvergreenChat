@@ -102,7 +102,7 @@ public class SpritesCommand implements CommandExecutor, TabCompleter {
                 .append(Component.text(":nickname:", NamedTextColor.WHITE))
                 .append(Component.text(", and ", NamedTextColor.GRAY))
                 .append(Component.text(":painting_<name>:", NamedTextColor.WHITE))
-                .append(Component.text(" also work in chat, signs, signed books, /rename & tags.", NamedTextColor.GRAY)));
+                .append(Component.text(" also work in chat, signs, signed books, nametags, /rename, /lore, /de text, /ee names & tags.", NamedTextColor.GRAY)));
 
         return true;
     }
