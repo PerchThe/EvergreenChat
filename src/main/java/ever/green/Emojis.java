@@ -81,7 +81,7 @@ public final class Emojis implements Listener {
 
         tmp.sort(Comparator.comparingInt((Rule r) -> r.token.length()).reversed());
         rules = List.copyOf(tmp);
-        tokenToOutput = Map.copyOf(map);
+        tokenToOutput = Collections.unmodifiableMap(new LinkedHashMap<>(map));
     }
 
     public String plain(String input) {
@@ -106,6 +106,16 @@ public final class Emojis implements Listener {
             }
         }
         return out;
+    }
+
+    public record EmojiEntry(String token, String output, String cleanOutput) {}
+
+    public List<EmojiEntry> getEntries() {
+        List<EmojiEntry> list = new ArrayList<>();
+        for (Map.Entry<String, String> e : tokenToOutput.entrySet()) {
+            list.add(new EmojiEntry(e.getKey(), e.getValue(), stripColors(e.getValue())));
+        }
+        return list;
     }
 
     private String stripColors(String s) {

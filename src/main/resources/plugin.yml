@@ -21,9 +21,9 @@ commands:
     permission: evergreen.chat.admin
   dismiss:
     description: Dismisses your active screen messages.
-  sprites:
-    description: Browse clickable Minecraft sprites and mob faces for chat, signs, books, and tags.
-    aliases: [sprite]
+  emojis:
+    description: Browse clickable emojis, kaomojis, mob faces, and Minecraft sprites for chat, signs, books, and tags.
+    aliases: [emoji, sprites, sprite]
   customadvancements.suppress:
     description: Hides advancement notifications in chat
     default: false

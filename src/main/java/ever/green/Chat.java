@@ -63,11 +63,11 @@ public class Chat extends JavaPlugin {
         getCommand("messagebossbar").setExecutor(announceCommand);
         getCommand("dismiss").setExecutor(announceCommand);
 
-        SpritesCommand spritesCommand = new SpritesCommand();
-        var spritesCmd = getCommand("sprites");
-        if (spritesCmd != null) {
-            spritesCmd.setExecutor(spritesCommand);
-            spritesCmd.setTabCompleter(spritesCommand);
+        SpritesCommand spritesCommand = new SpritesCommand(this);
+        var emojisCmd = getCommand("emojis");
+        if (emojisCmd != null) {
+            emojisCmd.setExecutor(spritesCommand);
+            emojisCmd.setTabCompleter(spritesCommand);
         }
 
         // Inject config commands natively into the server
