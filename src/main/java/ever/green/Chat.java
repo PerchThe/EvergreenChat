@@ -3,6 +3,7 @@ package ever.green;
 import ever.green.command.AnnounceCommand;
 import ever.green.command.ChatCommand;
 import ever.green.command.ChannelCommand;
+import ever.green.command.SpritesCommand;
 import ever.green.hook.DiscordSRVHook;
 import ever.green.hook.PapiExpansion;
 import ever.green.listener.*;
@@ -61,6 +62,13 @@ public class Chat extends JavaPlugin {
         getCommand("messageactionbar").setExecutor(announceCommand);
         getCommand("messagebossbar").setExecutor(announceCommand);
         getCommand("dismiss").setExecutor(announceCommand);
+
+        SpritesCommand spritesCommand = new SpritesCommand();
+        var spritesCmd = getCommand("sprites");
+        if (spritesCmd != null) {
+            spritesCmd.setExecutor(spritesCommand);
+            spritesCmd.setTabCompleter(spritesCommand);
+        }
 
         // Inject config commands natively into the server
         registerDynamicCommands();
