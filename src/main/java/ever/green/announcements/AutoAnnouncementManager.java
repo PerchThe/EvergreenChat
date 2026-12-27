@@ -79,6 +79,11 @@ public class AutoAnnouncementManager implements Listener {
     private void initDatabase() {
         dbFile = new File(plugin.getDataFolder(), "announcements.db");
         migrateLegacyFile(dbFile, "Infiniteannouncements/infiniteannouncements.db");
+        try {
+            Class.forName("org.sqlite.JDBC");
+        } catch (ClassNotFoundException e) {
+            plugin.getLogger().severe("[Announcements] SQLite JDBC driver not found: " + e.getMessage());
+        }
         try (Connection conn = openConnection(); Statement st = conn.createStatement()) {
             st.execute("CREATE TABLE IF NOT EXISTS infiniteannouncements_player_preference ("
                     + "uuid TEXT PRIMARY KEY, "
