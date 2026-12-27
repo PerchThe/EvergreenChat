@@ -3,7 +3,13 @@ package ever.green.listener;
 import ever.green.Chat;
 import ever.green.util.SpriteUtil;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.block.Block;
+import org.bukkit.block.Sign;
+import org.bukkit.block.sign.Side;
+import org.bukkit.block.sign.SignSide;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -22,8 +28,8 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Applies :item: and :head:Player sprite emojis to signs, books, anvil renames,
- * and /rename, /itemname, /itemlore commands.
+ * Applies :sprite:, :mob:, :item:, and :username: sprite emojis to signs, signed books,
+ * anvil renames, and /rename, /itemname, /itemlore commands.
  */
 public class SpriteListener implements Listener {
 
@@ -38,42 +44,107 @@ public class SpriteListener implements Listener {
         this.plugin = plugin;
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    /**
+     * Run at MONITOR and apply 1 tick later onto the placed Sign block so legacy-API plugins
+     * (like ChatSentry / EssentialsX) never stringify ObjectComponents back into "item/diamond@items".
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onSignChange(SignChangeEvent event) {
+        boolean hasSpriteToken = false;
         for (int i = 0; i < 4; i++) {
             Component line = event.line(i);
             if (line == null) continue;
-            Component replaced = SpriteUtil.applySprites(line, 4);
-            if (!replaced.equals(line)) {
-                event.line(i, replaced);
+            String plain = PlainTextComponentSerializer.plainText().serialize(line);
+            if (SpriteUtil.containsSprite(plain)) {
+                hasSpriteToken = true;
+                break;
             }
         }
+        if (!hasSpriteToken) return;
+
+        Block block = event.getBlock();
+        Side side = event.getSide();
+
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!(block.getState() instanceof Sign sign)) return;
+            SignSide signSide = sign.getSide(side);
+            boolean changed = false;
+            for (int i = 0; i < 4; i++) {
+                Component line = signSide.line(i);
+                Component replaced = SpriteUtil.applySprites(line, 4);
+                if (!replaced.equals(line)) {
+                    signSide.line(i, replaced);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                sign.update(false, false);
+            }
+        });
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    /**
+     * Unsigned Books & Quills only support plain strings in Minecraft (ObjectComponents get flattened
+     * to "item/diamond@items" if written before signing). Apply sprites cleanly 1 tick after signing!
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBookEdit(PlayerEditBookEvent event) {
+        if (!event.isSigning()) return;
+
         BookMeta meta = event.getNewBookMeta();
         if (meta == null || !meta.hasPages()) return;
 
-        List<Component> pages = meta.pages();
-        List<Component> updated = new ArrayList<>(pages.size());
-        boolean changed = false;
-
-        for (Component page : pages) {
-            Component replaced = SpriteUtil.applySprites(page, 8);
-            if (!replaced.equals(page)) {
-                changed = true;
+        boolean hasSpriteToken = false;
+        for (Component page : meta.pages()) {
+            String plain = PlainTextComponentSerializer.plainText().serialize(page);
+            if (SpriteUtil.containsSprite(plain)) {
+                hasSpriteToken = true;
+                break;
             }
-            updated.add(replaced);
         }
+        if (!hasSpriteToken) return;
 
-        if (changed) {
-            meta.pages(updated);
-            event.setNewBookMeta(meta);
-        }
+        Player player = event.getPlayer();
+        int slot = event.getSlot();
+
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline()) return;
+            ItemStack book = findSignedBook(player, slot);
+            if (book == null || book.getType() != Material.WRITTEN_BOOK) return;
+            if (!(book.getItemMeta() instanceof BookMeta signedMeta) || !signedMeta.hasPages()) return;
+
+            List<Component> pages = signedMeta.pages();
+            List<Component> updated = new ArrayList<>(pages.size());
+            boolean changed = false;
+
+            for (Component page : pages) {
+                Component replaced = SpriteUtil.applySprites(page, 8);
+                if (!replaced.equals(page)) {
+                    changed = true;
+                }
+                updated.add(replaced);
+            }
+
+            if (changed) {
+                signedMeta.pages(updated);
+                book.setItemMeta(signedMeta);
+            }
+        });
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    private ItemStack findSignedBook(Player player, int slot) {
+        if (slot >= 0 && slot < player.getInventory().getSize()) {
+            ItemStack atSlot = player.getInventory().getItem(slot);
+            if (atSlot != null && atSlot.getType() == Material.WRITTEN_BOOK) return atSlot;
+        }
+        ItemStack main = player.getInventory().getItemInMainHand();
+        if (main.getType() == Material.WRITTEN_BOOK) return main;
+        ItemStack off = player.getInventory().getItemInOffHand();
+        if (off.getType() == Material.WRITTEN_BOOK) return off;
+        return null;
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onAnvilRename(PrepareAnvilEvent event) {
         ItemStack result = event.getResult();
         if (result == null || !result.hasItemMeta()) return;

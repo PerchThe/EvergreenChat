@@ -4,6 +4,7 @@ import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextReplacementConfig;
 import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.object.ObjectContents;
 import net.kyori.adventure.text.object.PlayerHeadObjectContents;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -498,7 +499,7 @@ public final class SpriteUtil {
         if (token.regionMatches(true, 0, "head:", 0, 5)) {
             String playerName = token.substring(5);
             if (!playerName.matches("[A-Za-z0-9_]{3,16}")) return null;
-            return Component.object(ObjectContents.playerHead(playerName))
+            return untinted(Component.object(ObjectContents.playerHead(playerName)))
                     .hoverEvent(HoverEvent.showText(Component.text(playerName)));
         }
 
@@ -508,54 +509,54 @@ public final class SpriteUtil {
         // 2. Mob face head textures
         String mobHash = ALL_MOB_HEADS.get(lower);
         if (mobHash != null) {
-            return Component.object(buildTextureHead(lower, mobHash))
+            return untinted(Component.object(buildTextureHead(lower, mobHash)))
                     .hoverEvent(HoverEvent.showText(Component.text(":" + rawLower + ":")));
         }
 
         // 3. Chest head fallback (vanilla chest has no flat block/item texture)
         if (lower.equals("chest") || lower.equals("trapped_chest")) {
-            return Component.object(ObjectContents.playerHead("MHF_Chest"))
+            return untinted(Component.object(ObjectContents.playerHead("MHF_Chest")))
                     .hoverEvent(HoverEvent.showText(Component.text(":" + rawLower + ":")));
         }
 
         // 4. Vanilla GUI HUD / UI icons
         String guiSprite = HUD_GUI_SPRITES.get(lower);
         if (guiSprite != null) {
-            return Component.object(ObjectContents.sprite(GUI_ATLAS, Key.key("minecraft", guiSprite)))
+            return untinted(Component.object(ObjectContents.sprite(GUI_ATLAS, Key.key("minecraft", guiSprite))))
                     .hoverEvent(HoverEvent.showText(Component.text(":" + rawLower + ":")));
         }
 
         // 5. Vanilla Status Effect icons
         String effectSprite = EFFECT_SPRITES.get(lower);
         if (effectSprite != null) {
-            return Component.object(ObjectContents.sprite(GUI_ATLAS, Key.key("minecraft", effectSprite)))
+            return untinted(Component.object(ObjectContents.sprite(GUI_ATLAS, Key.key("minecraft", effectSprite))))
                     .hoverEvent(HoverEvent.showText(Component.text(":" + rawLower + ":")));
         }
 
         // 6. Vanilla Particle sprites
         String particleSprite = PARTICLE_SPRITES.get(lower);
         if (particleSprite != null) {
-            return Component.object(ObjectContents.sprite(PARTICLES_ATLAS, Key.key("minecraft", particleSprite)))
+            return untinted(Component.object(ObjectContents.sprite(PARTICLES_ATLAS, Key.key("minecraft", particleSprite))))
                     .hoverEvent(HoverEvent.showText(Component.text(":" + rawLower + ":")));
         }
 
         // 7. Vanilla Map Decoration sprites
         String mapSprite = MAP_SPRITES.get(lower);
         if (mapSprite != null) {
-            return Component.object(ObjectContents.sprite(MAP_ATLAS, Key.key("minecraft", mapSprite)))
+            return untinted(Component.object(ObjectContents.sprite(MAP_ATLAS, Key.key("minecraft", mapSprite))))
                     .hoverEvent(HoverEvent.showText(Component.text(":" + rawLower + ":")));
         }
 
         // 8. Vanilla Paintings (direct shortcuts or :painting_<name>:)
         String paintingSprite = PAINTING_SPRITES.get(lower);
         if (paintingSprite != null) {
-            return Component.object(ObjectContents.sprite(PAINTINGS_ATLAS, Key.key("minecraft", paintingSprite)))
+            return untinted(Component.object(ObjectContents.sprite(PAINTINGS_ATLAS, Key.key("minecraft", paintingSprite))))
                     .hoverEvent(HoverEvent.showText(Component.text(":" + rawLower + ":")));
         }
         if (lower.startsWith("painting_")) {
             String pName = lower.substring("painting_".length());
             if (ALL_VANILLA_PAINTINGS.contains(pName)) {
-                return Component.object(ObjectContents.sprite(PAINTINGS_ATLAS, Key.key("minecraft", pName)))
+                return untinted(Component.object(ObjectContents.sprite(PAINTINGS_ATLAS, Key.key("minecraft", pName))))
                         .hoverEvent(HoverEvent.showText(Component.text(":" + rawLower + ":")));
             }
         }
@@ -567,34 +568,22 @@ public final class SpriteUtil {
             if (!UNRENDERABLE_ITEMS.contains(key)) {
                 Component resolved = resolveMaterialSprite(mat, key);
                 if (resolved != null) {
-                    return resolved.hoverEvent(HoverEvent.showText(Component.text(":" + rawLower + ":")));
+                    return untinted(resolved).hoverEvent(HoverEvent.showText(Component.text(":" + rawLower + ":")));
                 }
             }
         }
 
-        // 10. :username: or :nickname: -> player head for online or known server players
-        if (token.matches("[A-Za-z0-9_]{2,16}")) {
-            Player online = Bukkit.getPlayerExact(token);
-            if (online == null) {
-                for (Player candidate : Bukkit.getOnlinePlayers()) {
-                    String plainDisplay = PlainTextComponentSerializer.plainText().serialize(candidate.displayName());
-                    if (plainDisplay.startsWith("~")) {
-                        plainDisplay = plainDisplay.substring(1);
-                    }
-                    if (plainDisplay.equalsIgnoreCase(token)) {
-                        online = candidate;
-                        break;
-                    }
-                }
-            }
+        // 10. :username: or :nickname: -> player head for online (including Essentials nicknames) or known players
+        if (token.matches("[A-Za-z0-9_]{2,24}")) {
+            Player online = resolveOnlinePlayer(token);
             if (online != null) {
-                return Component.object(ObjectContents.playerHead(online.getName()))
+                return untinted(Component.object(ObjectContents.playerHead(online.getName())))
                         .hoverEvent(HoverEvent.showText(Component.text(online.getName())));
             }
-            if (token.length() >= 3) {
+            if (token.length() >= 3 && token.length() <= 16) {
                 OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(token);
                 if (cached != null && cached.getName() != null) {
-                    return Component.object(ObjectContents.playerHead(cached.getName()))
+                    return untinted(Component.object(ObjectContents.playerHead(cached.getName())))
                             .hoverEvent(HoverEvent.showText(Component.text(cached.getName())));
                 }
             }
@@ -603,7 +592,77 @@ public final class SpriteUtil {
         return null;
     }
 
+    private static Component untinted(Component sprite) {
+        return sprite.color(NamedTextColor.WHITE);
+    }
+
+    private static Player resolveOnlinePlayer(String token) {
+        Player exact = Bukkit.getPlayerExact(token);
+        if (exact != null) return exact;
+
+        Object essentials = Bukkit.getPluginManager().getPlugin("Essentials");
+
+        for (Player candidate : Bukkit.getOnlinePlayers()) {
+            // Check EssentialsX nickname directly (most reliable for /nick)
+            if (essentials != null) {
+                String essNick = getEssentialsNickname(essentials, candidate);
+                if (essNick != null && essNick.equalsIgnoreCase(token)) {
+                    return candidate;
+                }
+            }
+
+            // Fallback: Adventure displayName() stripped of colors, ~, and [Rank] prefixes
+            String plainDisplay = PlainTextComponentSerializer.plainText().serialize(candidate.displayName());
+            String cleaned = cleanNickname(plainDisplay);
+            if (cleaned.equalsIgnoreCase(token)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static String getEssentialsNickname(Object essentials, Player player) {
+        try {
+            Object user = essentials.getClass().getMethod("getUser", Player.class).invoke(essentials, player);
+            if (user == null) return null;
+            Object nickObj = user.getClass().getMethod("getNickname").invoke(user);
+            if (nickObj instanceof String nick && !nick.isEmpty()) {
+                return cleanNickname(nick);
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static String cleanNickname(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        String s = raw;
+        // Strip legacy §x§R§R§G§G§B§B, &#RRGGBB, #RRGGBB, &c / §c, MiniMessage <...>
+        s = s.replaceAll("(?i)[&§]x([&§][0-9a-f]){6}", "");
+        s = s.replaceAll("(?i)[&§]#[0-9a-f]{6}", "");
+        s = s.replaceAll("(?i)[&§][0-9a-fk-or]", "");
+        s = s.replaceAll("<[^>]+>", "");
+        s = s.trim();
+        // Strip leading [Rank] prefix if present
+        while (s.startsWith("[") && s.contains("]")) {
+            s = s.substring(s.indexOf(']') + 1).trim();
+        }
+        if (s.startsWith("~")) {
+            s = s.substring(1).trim();
+        }
+        // If there's a trailing tag or space, take first word as nickname
+        int space = s.indexOf(' ');
+        if (space > 0) {
+            s = s.substring(0, space);
+        }
+        return s;
+    }
+
     private static Component resolveMaterialSprite(Material mat, String key) {
+        // Waxed copper blocks share the exact unwaxed texture
+        if (key.startsWith("waxed_")) {
+            key = key.substring("waxed_".length());
+        }
+
         // Explicit item texture overrides (animated/stateful items)
         String itemOverride = ITEM_SPRITE_OVERRIDES.get(key);
         if (itemOverride != null) {
