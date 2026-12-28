@@ -20,6 +20,7 @@ public class FormatUtil {
     private static final Pattern BUNGEE_HEX_PATTERN = Pattern.compile("(?i)§x(§[0-9a-f]){6}");
     private static final Pattern HEX_PATTERN = Pattern.compile("(?i)[&§]#([a-f0-9]{6})");
     private static final Pattern LEGACY_PATTERN = Pattern.compile("(?i)[&§]([0-9a-fk-or])");
+    private static final Pattern INTERNAL_SENTINEL_PATTERN = Pattern.compile("⟦(?:PTAG:[^⟧]*|PLAYER_NICKNAME(?:_UNIVERSAL)?|USERNAME(?:_UNIVERSAL)?|PLAYER(?:_UNIVERSAL)?|[A-Z0-9_]+:[A-Za-z0-9_-]+)⟧|[⟦⟧]");
 
     public static Component format(String message) {
         if (message == null || message.isEmpty()) return Component.empty();
@@ -151,6 +152,11 @@ public class FormatUtil {
     public static String stripMagicCodes(String message) {
         if (message == null) return "";
         return message.replaceAll("(?i)[&§]k", "");
+    }
+
+    public static String stripInternalTokens(String input) {
+        if (input == null || input.isEmpty()) return "";
+        return INTERNAL_SENTINEL_PATTERN.matcher(input).replaceAll("");
     }
 
     private static String legacyReplacement(char code) {

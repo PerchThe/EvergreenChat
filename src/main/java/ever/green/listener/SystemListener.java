@@ -95,32 +95,48 @@ public class SystemListener implements Listener {
         event.message(FormatUtil.parse(player, format));
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onPlayerCommandPreprocess(PlayerCommandPreprocessEvent event) {
         String lower = event.getMessage().toLowerCase();
         if (lower.startsWith("/say ") && plugin.getConfig().getBoolean("say_command.enabled", true)) {
             if (!event.getPlayer().hasPermission("minecraft.command.say") && !event.getPlayer().isOp()) return;
             event.setCancelled(true);
             String text = event.getMessage().substring(5);
-            String format = plugin.getConfig().getString("say_command.format", "&d[Server] &f<message>").replace("<message>", text);
-            Bukkit.broadcast(FormatUtil.parse(event.getPlayer(), format));
+            String template = plugin.getConfig().getString("say_command.format", "&d[Server] &f<message>");
+            Bukkit.broadcast(buildSafeCommandBroadcast(event.getPlayer(), template, text));
         } else if (lower.startsWith("/me ") && plugin.getConfig().getBoolean("me_command.enabled", true)) {
             if (!event.getPlayer().hasPermission("minecraft.command.me") && !event.getPlayer().isOp()) return;
             event.setCancelled(true);
             String text = event.getMessage().substring(4);
-            String format = plugin.getConfig().getString("me_command.format", "* <player> <message>").replace("<message>", text);
-            Bukkit.broadcast(FormatUtil.parse(event.getPlayer(), format));
+            String template = plugin.getConfig().getString("me_command.format", "* <player> <message>");
+            Bukkit.broadcast(buildSafeCommandBroadcast(event.getPlayer(), template, text));
         }
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onConsoleCommand(ServerCommandEvent event) {
         String lower = event.getCommand().toLowerCase();
         if (lower.startsWith("say ") && plugin.getConfig().getBoolean("say_command.enabled", true)) {
             event.setCancelled(true);
             String text = event.getCommand().substring(4);
-            String format = plugin.getConfig().getString("say_command.format", "&d[Server] &f<message>").replace("<message>", text);
-            Bukkit.broadcast(FormatUtil.format(format));
+            String template = plugin.getConfig().getString("say_command.format", "&d[Server] &f<message>");
+            Bukkit.broadcast(buildSafeCommandBroadcast(null, template, text));
         }
+    }
+
+    private Component buildSafeCommandBroadcast(Player player, String template, String rawText) {
+        String msgToken = "⟦CMD_MSG_" + java.util.UUID.randomUUID() + "⟧";
+        String cleanText = FormatUtil.stripInternalTokens(FormatUtil.stripMagicCodes(rawText));
+        String safeText = FormatUtil.escapeMiniMessage(cleanText);
+
+        Component base = (player != null)
+                ? FormatUtil.parse(player, template.replace("<message>", msgToken))
+                : FormatUtil.format(template.replace("<message>", msgToken));
+
+        Component msgComp = FormatUtil.format(safeText);
+        return base.replaceText(TextReplacementConfig.builder()
+                .matchLiteral(msgToken)
+                .replacement(msgComp)
+                .build());
     }
 }

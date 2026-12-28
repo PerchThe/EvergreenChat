@@ -5,8 +5,12 @@ import ever.green.util.FormatUtil;
 import ever.green.util.SpriteUtil;
 import github.scarsz.discordsrv.api.Subscribe;
 import github.scarsz.discordsrv.api.events.DiscordGuildMessagePostProcessEvent;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextReplacementConfig;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+
+import java.util.UUID;
 
 public class DiscordSRVHook {
 
@@ -31,18 +35,22 @@ public class DiscordSRVHook {
     public void sendToDiscord(Player player, String channelName, boolean isGlobal, String message) {
         if (!isEnabled) return;
         String targetChannel = isGlobal ? "global" : channelName.toLowerCase();
-        try {
-            github.scarsz.discordsrv.DiscordSRV.getPlugin().processChatMessage(player, message, targetChannel, false);
-        } catch (Exception ignored) {}
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            try {
+                github.scarsz.discordsrv.DiscordSRV.getPlugin().processChatMessage(player, message, targetChannel, false);
+            } catch (Exception ignored) {}
+        });
     }
 
     public void sendPartyToDiscord(Player player, String message) {
         if (!isEnabled) return;
         String partyID = plugin.getConfig().getString("channels.party.discordID");
         if (partyID != null && !partyID.isBlank()) {
-            try {
-                github.scarsz.discordsrv.DiscordSRV.getPlugin().processChatMessage(player, message, "party", false);
-            } catch (Exception ignored) {}
+            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                try {
+                    github.scarsz.discordsrv.DiscordSRV.getPlugin().processChatMessage(player, message, "party", false);
+                } catch (Exception ignored) {}
+            });
         }
     }
 
@@ -68,19 +76,17 @@ public class DiscordSRVHook {
             event.setCancelled(true);
             String fmt = plugin.getConfig().getString("channels.list." + defaultGlobal + ".fromDiscordFormat", "&#7289daDISCORD &8| &f{user}: &f{message}");
             String user = event.getMember() != null ? event.getMember().getEffectiveName() : "Discord";
-            String escaped = FormatUtil.escapeMiniMessage(rawMsg);
-            if (plugin.getEmojiManager() != null) {
-                escaped = plugin.getEmojiManager().processToMiniMessage(escaped);
-            }
-            net.kyori.adventure.text.Component built = SpriteUtil.applySprites(
-                    FormatUtil.format(fmt.replace("{user}", user).replace("{message}", escaped)), 6);
             String perm = plugin.getConfig().getString("channels.list." + defaultGlobal + ".permission");
-            for (Player p : Bukkit.getOnlinePlayers()) {
-                if (perm == null || perm.isBlank() || p.hasPermission(perm)) {
-                    p.sendMessage(built);
+
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                Component built = buildDiscordComponent(fmt, user, rawMsg, true);
+                for (Player p : Bukkit.getOnlinePlayers()) {
+                    if (perm == null || perm.isBlank() || p.hasPermission(perm)) {
+                        p.sendMessage(built);
+                    }
                 }
-            }
-            Bukkit.getConsoleSender().sendMessage(built);
+                Bukkit.getConsoleSender().sendMessage(built);
+            });
             return;
         }
 
@@ -96,20 +102,51 @@ public class DiscordSRVHook {
             String fmt = plugin.getConfig().getString("channels.list." + ch + ".fromDiscordFormat", "&f{user}: &f{message}");
             String user = event.getMember() != null ? event.getMember().getEffectiveName() : "Discord";
             String msg = event.getMessage() != null ? event.getMessage().getContentDisplay() : "";
-
-            // Escape MiniMessage tags so Discord URLs (<http...>) don't crash the formatter
-            msg = FormatUtil.escapeMiniMessage(msg);
-
-            String rawFormat = fmt.replace("{user}", user).replace("{message}", msg);
-            net.kyori.adventure.text.Component built = SpriteUtil.applySprites(FormatUtil.format(rawFormat), 6);
-
             String perm = plugin.getConfig().getString("channels.list." + ch + ".permission");
-            for (Player p : Bukkit.getOnlinePlayers()) {
-                if (perm == null || perm.isBlank() || p.hasPermission(perm)) {
-                    p.sendMessage(built);
+
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                Component built = buildDiscordComponent(fmt, user, msg, true);
+                for (Player p : Bukkit.getOnlinePlayers()) {
+                    if (perm == null || perm.isBlank() || p.hasPermission(perm)) {
+                        p.sendMessage(built);
+                    }
                 }
-            }
+                Bukkit.getConsoleSender().sendMessage(built);
+            });
             return;
         }
+    }
+
+    /**
+     * Safely formats a Discord -> Minecraft message so neither Discord nicknames nor messages
+     * can inject MiniMessage tags, PAPI placeholders, legacy color/magic codes, or internal tokens.
+     */
+    private Component buildDiscordComponent(String fmt, String rawUser, String rawMsg, boolean applyEmojis) {
+        String userToken = "⟦DISC_USER_" + UUID.randomUUID() + "⟧";
+        String msgToken = "⟦DISC_MSG_" + UUID.randomUUID() + "⟧";
+
+        String safeUser = FormatUtil.stripInternalTokens(rawUser != null ? rawUser : "Discord");
+        String safeMsg = FormatUtil.stripInternalTokens(FormatUtil.stripMagicCodes(rawMsg != null ? rawMsg : ""));
+
+        String template = fmt.replace("{user}", userToken).replace("{message}", msgToken);
+        Component base = FormatUtil.format(template);
+
+        // Insert Discord nickname strictly as literal plain text (no MiniMessage, no legacy &, no PAPI, no sprites)
+        base = base.replaceText(TextReplacementConfig.builder()
+                .matchLiteral(userToken)
+                .replacement(Component.text(safeUser))
+                .build());
+
+        // Build message component with MiniMessage escaped, then safely apply emojis & sprites (URL-safe & vanish-safe)
+        Component msgComp = Component.text(safeMsg);
+        if (applyEmojis && plugin.getEmojiManager() != null) {
+            msgComp = plugin.getEmojiManager().applyEmojis(msgComp, true);
+        }
+        msgComp = SpriteUtil.applySprites(msgComp, 6);
+
+        return base.replaceText(TextReplacementConfig.builder()
+                .matchLiteral(msgToken)
+                .replacement(msgComp)
+                .build());
     }
 }

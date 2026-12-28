@@ -4,7 +4,8 @@ import ever.green.Chat;
 import ever.green.Emojis;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.TextReplacementConfig;
+import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.object.ObjectContents;
@@ -14,11 +15,13 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
+import org.bukkit.metadata.MetadataValue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -29,6 +32,7 @@ import java.util.regex.Pattern;
 public final class SpriteUtil {
 
     private static final Pattern TOKEN_PATTERN = Pattern.compile(":(head:[A-Za-z0-9_]{3,16}|[A-Za-z0-9_]{2,48}):");
+    private static final Pattern URL_PATTERN = Pattern.compile("(?i)\\b(?:https?://|www\\.)[-a-zA-Z0-9+&@#/%?=~_|!:,.;]*[-a-zA-Z0-9+&@#/%=~_|]");
 
     private static final Key ITEMS_ATLAS = Key.key("minecraft", "items");
     private static final Key BLOCKS_ATLAS = Key.key("minecraft", "blocks");
@@ -45,7 +49,7 @@ public final class SpriteUtil {
             "egap", "enchanted_golden_apple",
             "totem", "totem_of_undying",
             "pearl", "ender_pearl",
-            "shulker", "shulker_box",
+            "shulkerbox", "shulker_box",
             "pick", "diamond_pickaxe",
             "dpick", "diamond_pickaxe",
             "sword", "diamond_sword",
@@ -319,7 +323,7 @@ public final class SpriteUtil {
             "jungle_temple", "jungle_temple",
             "swamp_hut", "swamp_hut",
             "red_x", "red_x",
-            "target", "target_x",
+            "target_x", "target_x",
             "map_player", "player",
             "blue_marker", "blue_marker",
             "red_marker", "red_marker"
@@ -504,8 +508,10 @@ public final class SpriteUtil {
 
     public static boolean containsSprite(String text) {
         if (text == null || !text.contains(":")) return false;
-        java.util.regex.Matcher m = TOKEN_PATTERN.matcher(text);
+        List<int[]> urlSpans = findUrlSpans(text);
+        Matcher m = TOKEN_PATTERN.matcher(text);
         while (m.find()) {
+            if (overlapsUrl(urlSpans, m.start(), m.end())) continue;
             if (resolveSprite(m.group(1)) != null) return true;
         }
         return false;
@@ -532,42 +538,114 @@ public final class SpriteUtil {
         Component out = input;
         Chat chat = Chat.getInstance();
         if (chat != null && chat.getEmojiManager() != null) {
-            String plain = PlainTextComponentSerializer.plainText().serialize(out);
-            for (Emojis.EmojiEntry entry : chat.getEmojiManager().getEntries()) {
-                if (plain.contains(entry.token())) {
-                    Component replacement = FormatUtil.format(entry.output());
-                    out = out.replaceText(TextReplacementConfig.builder()
-                            .matchLiteral(entry.token())
-                            .replacement(replacement)
-                            .build());
-                }
-            }
+            out = chat.getEmojiManager().applyEmojis(out, false);
         }
         return applySprites(out, maxSprites);
     }
 
     public static Component applySprites(Component input, int maxReplacements) {
+        return applySprites(input, maxReplacements, null);
+    }
+
+    public static Component applySprites(Component input, int maxReplacements, Player viewer) {
         if (input == null) return Component.empty();
         AtomicInteger count = new AtomicInteger(0);
+        return applySpritesRecursive(input, maxReplacements, viewer, count);
+    }
 
-        return input.replaceText(TextReplacementConfig.builder()
-                .match(TOKEN_PATTERN)
-                .replacement((matchResult, builder) -> {
-                    if (count.get() >= maxReplacements) {
-                        return Component.text(matchResult.group(0));
+    private static Component applySpritesRecursive(Component comp, int maxReplacements, Player viewer, AtomicInteger count) {
+        // Never corrupt clickable URL components
+        if (comp.clickEvent() != null && comp.clickEvent().action() == ClickEvent.Action.OPEN_URL) {
+            return comp;
+        }
+
+        List<Component> origChildren = comp.children();
+        List<Component> newChildren = null;
+        if (!origChildren.isEmpty()) {
+            newChildren = new ArrayList<>(origChildren.size());
+            boolean childChanged = false;
+            for (Component child : origChildren) {
+                Component replaced = applySpritesRecursive(child, maxReplacements, viewer, count);
+                if (replaced != child) childChanged = true;
+                newChildren.add(replaced);
+            }
+            if (!childChanged) newChildren = null;
+        }
+
+        if (comp instanceof TextComponent tc && count.get() < maxReplacements) {
+            String content = tc.content();
+            if (!content.isEmpty() && content.indexOf(':') >= 0) {
+                List<int[]> urlSpans = findUrlSpans(content);
+                Matcher m = TOKEN_PATTERN.matcher(content);
+                List<Component> parts = null;
+                int lastEnd = 0;
+
+                while (m.find() && count.get() < maxReplacements) {
+                    if (overlapsUrl(urlSpans, m.start(), m.end())) {
+                        continue;
                     }
-                    String token = matchResult.group(1);
-                    Component sprite = resolveSprite(token);
+                    String token = m.group(1);
+                    Component sprite = resolveSprite(token, viewer);
                     if (sprite == null) {
-                        return Component.text(matchResult.group(0));
+                        continue;
                     }
+                    if (parts == null) parts = new ArrayList<>();
+                    if (m.start() > lastEnd) {
+                        parts.add(Component.text(content.substring(lastEnd, m.start())));
+                    }
+                    parts.add(sprite);
+                    lastEnd = m.end();
                     count.incrementAndGet();
-                    return sprite;
-                })
-                .build());
+                }
+
+                if (parts != null) {
+                    if (lastEnd < content.length()) {
+                        parts.add(Component.text(content.substring(lastEnd)));
+                    }
+                    TextComponent.Builder builder = Component.text().style(tc.style());
+                    for (Component part : parts) {
+                        builder.append(part);
+                    }
+                    List<Component> childrenToAppend = newChildren != null ? newChildren : origChildren;
+                    for (Component child : childrenToAppend) {
+                        builder.append(child);
+                    }
+                    return builder.build();
+                }
+            }
+        }
+
+        if (newChildren != null) {
+            return comp.children(newChildren);
+        }
+        return comp;
+    }
+
+    private static List<int[]> findUrlSpans(String text) {
+        if (!text.contains("://") && !text.contains("www.") && !text.contains("WWW.")) {
+            return Collections.emptyList();
+        }
+        List<int[]> spans = null;
+        Matcher m = URL_PATTERN.matcher(text);
+        while (m.find()) {
+            if (spans == null) spans = new ArrayList<>();
+            spans.add(new int[]{m.start(), m.end()});
+        }
+        return spans != null ? spans : Collections.emptyList();
+    }
+
+    private static boolean overlapsUrl(List<int[]> spans, int start, int end) {
+        for (int[] span : spans) {
+            if (start < span[1] && end > span[0]) return true;
+        }
+        return false;
     }
 
     public static Component resolveSprite(String token) {
+        return resolveSprite(token, null);
+    }
+
+    public static Component resolveSprite(String token, Player viewer) {
         if (token == null || token.isEmpty()) return null;
 
         // 1. Explicit :head:<username>:
@@ -648,9 +726,9 @@ public final class SpriteUtil {
             }
         }
 
-        // 10. :username: or :nickname: -> player head for online (including Essentials nicknames) or known players
+        // 10. :username: or :nickname: -> player head for visible online (including Essentials nicknames) or known players
         if (token.matches("[A-Za-z0-9_]{2,24}")) {
-            Player online = resolveOnlinePlayer(token);
+            Player online = resolveOnlinePlayer(token, viewer);
             if (online != null) {
                 return untinted(Component.object(ObjectContents.playerHead(online.getName())))
                         .hoverEvent(HoverEvent.showText(Component.text(online.getName())));
@@ -671,13 +749,40 @@ public final class SpriteUtil {
         return sprite.color(NamedTextColor.WHITE);
     }
 
-    private static Player resolveOnlinePlayer(String token) {
-        Player exact = Bukkit.getPlayerExact(token);
-        if (exact != null) return exact;
+    private static boolean isVanished(Player candidate, Object essentials) {
+        if (candidate == null) return true;
+        try {
+            for (MetadataValue meta : candidate.getMetadata("vanished")) {
+                if (meta.asBoolean()) return true;
+            }
+        } catch (Throwable ignored) {}
 
+        if (essentials != null) {
+            try {
+                Object user = essentials.getClass().getMethod("getUser", Player.class).invoke(essentials, candidate);
+                if (user != null) {
+                    Object vanished = user.getClass().getMethod("isVanished").invoke(user);
+                    if (Boolean.TRUE.equals(vanished)) return true;
+                    Object hidden = user.getClass().getMethod("isHidden").invoke(user);
+                    if (Boolean.TRUE.equals(hidden)) return true;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return false;
+    }
+
+    private static Player resolveOnlinePlayer(String token, Player viewer) {
         Object essentials = Bukkit.getPluginManager().getPlugin("Essentials");
 
+        Player exact = Bukkit.getPlayerExact(token);
+        if (exact != null && !isVanished(exact, essentials) && (viewer == null || viewer.canSee(exact))) {
+            return exact;
+        }
+
         for (Player candidate : Bukkit.getOnlinePlayers()) {
+            if (isVanished(candidate, essentials)) continue;
+            if (viewer != null && !viewer.canSee(candidate)) continue;
+
             // Check EssentialsX nickname directly (most reliable for /nick)
             if (essentials != null) {
                 String essNick = getEssentialsNickname(essentials, candidate);

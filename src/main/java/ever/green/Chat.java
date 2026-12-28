@@ -33,6 +33,7 @@ public class Chat extends JavaPlugin {
     private AutoAnnouncementManager autoAnnouncementManager;
     private DiscordSRVHook discordHook;
     private Emojis emojiManager;
+    private ChatListener chatListener;
 
     @Override
     public void onEnable() {
@@ -57,9 +58,11 @@ public class Chat extends JavaPlugin {
             new InfiniteAnnouncementsPapi(this.autoAnnouncementManager).register();
         }
 
+        this.chatListener = new ChatListener(this);
+
         PluginManager pm = getServer().getPluginManager();
         pm.registerEvents(new ConnectionListener(this), this);
-        pm.registerEvents(new ChatListener(this), this);
+        pm.registerEvents(this.chatListener, this);
         pm.registerEvents(new SystemListener(this), this);
         pm.registerEvents(new SleepListener(this), this);
         pm.registerEvents(new SpriteListener(this), this);
@@ -95,10 +98,18 @@ public class Chat extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (autoAnnouncementManager != null) autoAnnouncementManager.shutdown();
-        if (activeMessageManager != null) activeMessageManager.shutdown();
-        if (channelManager != null) channelManager.saveData();
-        if (discordHook != null) discordHook.unregister();
+        if (autoAnnouncementManager != null) {
+            try { autoAnnouncementManager.shutdown(); } catch (Throwable t) { getLogger().warning("Error shutting down announcements: " + t.getMessage()); }
+        }
+        if (activeMessageManager != null) {
+            try { activeMessageManager.shutdown(); } catch (Throwable t) { getLogger().warning("Error shutting down active messages: " + t.getMessage()); }
+        }
+        if (channelManager != null) {
+            try { channelManager.saveData(); } catch (Throwable t) { getLogger().warning("Error saving channel data: " + t.getMessage()); }
+        }
+        if (discordHook != null) {
+            try { discordHook.unregister(); } catch (Throwable t) { getLogger().warning("Error unregistering DiscordSRV hook: " + t.getMessage()); }
+        }
         getLogger().info("EvergreenChat is shutting down.");
     }
 
@@ -124,6 +135,7 @@ public class Chat extends JavaPlugin {
     public ActiveMessageManager getActiveMessageManager() { return activeMessageManager; }
     public DiscordSRVHook getDiscordHook() { return discordHook; }
     public Emojis getEmojiManager() { return emojiManager; }
+    public ChatListener getChatListener() { return chatListener; }
     public FileConfiguration getMessagesConfig() { return messagesConfig; }
 
     public void reloadConfigs() {

@@ -119,7 +119,8 @@ public class ChatCommand implements CommandExecutor {
 
             if (hasMessage) {
                 String message = buildMessage(args, 1);
-                new ChatListener(plugin).processChat(player, message, "party");
+                ChatListener listener = plugin.getChatListener() != null ? plugin.getChatListener() : new ChatListener(plugin);
+                listener.dispatchChannelMessage(player, message, "party");
             } else {
                 plugin.getChannelManager().setChannel(player, "party");
                 player.sendMessage(plugin.getMsg("partyTrue"));
@@ -134,14 +135,15 @@ public class ChatCommand implements CommandExecutor {
         }
 
         String perm = plugin.getConfig().getString("channels.list." + matchedChannel + ".permission");
-        if (perm != null && !player.hasPermission(perm)) {
+        if (perm != null && !perm.isBlank() && !player.hasPermission(perm)) {
             player.sendMessage(plugin.getMsg("noPerm"));
             return true;
         }
 
         if (hasMessage && plugin.getConfig().getBoolean("channels.enableArgsAsMessage", true)) {
             String message = buildMessage(args, 1);
-            new ChatListener(plugin).processChat(player, message, matchedChannel);
+            ChatListener listener = plugin.getChatListener() != null ? plugin.getChatListener() : new ChatListener(plugin);
+            listener.dispatchChannelMessage(player, message, matchedChannel);
         } else {
             plugin.getChannelManager().setChannel(player, matchedChannel);
             player.sendMessage(plugin.getMsg("switchedChannel").replaceText(b -> b.matchLiteral("{channel-name}").replacement(matchedChannel)));

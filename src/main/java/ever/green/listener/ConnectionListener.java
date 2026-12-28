@@ -123,6 +123,9 @@ public class ConnectionListener implements Listener {
 
         plugin.getActiveMessageManager().dismissAll(player);
         plugin.getChannelManager().removePlayer(player);
+        if (plugin.getChatListener() != null) {
+            plugin.getChatListener().clearPlayerState(player.getUniqueId());
+        }
 
         String mode = plugin.getConfig().getString("quit_messages.mode", "CUSTOM").toUpperCase();
         if (mode.equals("DISABLED")) {

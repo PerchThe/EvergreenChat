@@ -12,6 +12,8 @@ import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
@@ -45,6 +47,8 @@ public class AutoAnnouncementManager implements Listener {
     private final List<AnnouncementEntry> announcements = new ArrayList<>();
     private final Map<String, CustomPlaceholder> customPlaceholders = new LinkedHashMap<>();
     private final List<BukkitTask> tasks = new ArrayList<>();
+    private final Map<UUID, List<ActiveBossBar>> activeBossBars = new ConcurrentHashMap<>();
+    private volatile Map<String, Sound> legacySoundCache;
     private final Random random = new Random();
 
     private File dbFile;
@@ -85,6 +89,7 @@ public class AutoAnnouncementManager implements Listener {
             plugin.getLogger().severe("[Announcements] SQLite JDBC driver not found: " + e.getMessage());
         }
         try (Connection conn = openConnection(); Statement st = conn.createStatement()) {
+            st.execute("PRAGMA journal_mode = WAL;");
             st.execute("CREATE TABLE IF NOT EXISTS infiniteannouncements_player_preference ("
                     + "uuid TEXT PRIMARY KEY, "
                     + "toggle BOOL NOT NULL DEFAULT FALSE, "
@@ -95,7 +100,11 @@ public class AutoAnnouncementManager implements Listener {
     }
 
     private Connection openConnection() throws SQLException {
-        return DriverManager.getConnection("jdbc:sqlite:" + dbFile.getAbsolutePath());
+        Connection conn = DriverManager.getConnection("jdbc:sqlite:" + dbFile.getAbsolutePath());
+        try (Statement st = conn.createStatement()) {
+            st.execute("PRAGMA busy_timeout = 5000;");
+        }
+        return conn;
     }
 
     public void reload() {
@@ -261,12 +270,39 @@ public class AutoAnnouncementManager implements Listener {
             try { task.cancel(); } catch (Throwable ignored) {}
         }
         tasks.clear();
+        clearAllBossBars();
     }
 
     public void shutdown() {
         stopTasks();
         announcementMuted.clear();
         soundMuted.clear();
+    }
+
+    private void clearBossBars(UUID uuid) {
+        List<ActiveBossBar> bars = activeBossBars.remove(uuid);
+        if (bars == null) return;
+        Player player = Bukkit.getPlayer(uuid);
+        synchronized (bars) {
+            for (ActiveBossBar active : bars) {
+                try {
+                    if (active.hideTask != null) active.hideTask.cancel();
+                } catch (Throwable ignored) {}
+                if (player != null && player.isOnline()) {
+                    try {
+                        player.hideBossBar(active.bar);
+                    } catch (Throwable ignored) {}
+                }
+            }
+            bars.clear();
+        }
+    }
+
+    private void clearAllBossBars() {
+        for (UUID uuid : new ArrayList<>(activeBossBars.keySet())) {
+            clearBossBars(uuid);
+        }
+        activeBossBars.clear();
     }
 
     public List<AnnouncementEntry> getAnnouncements() {
@@ -310,7 +346,22 @@ public class AutoAnnouncementManager implements Listener {
                     catch (IllegalArgumentException e) { overlay = BossBar.Overlay.PROGRESS; }
                     BossBar bar = BossBar.bossBar(renderLine(player, entry.lines.get(0)), entry.bossBarProgress, color, overlay);
                     player.showBossBar(bar);
-                    Bukkit.getScheduler().runTaskLater(plugin, () -> player.hideBossBar(bar), entry.bossBarTime * 20L);
+                    UUID playerId = player.getUniqueId();
+                    List<ActiveBossBar> playerBars = activeBossBars.computeIfAbsent(playerId, k -> Collections.synchronizedList(new ArrayList<>()));
+                    ActiveBossBar[] holder = new ActiveBossBar[1];
+                    BukkitTask hideTask = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                        if (holder[0] != null) {
+                            playerBars.remove(holder[0]);
+                            if (playerBars.isEmpty()) {
+                                activeBossBars.remove(playerId, playerBars);
+                            }
+                        }
+                        if (player.isOnline()) {
+                            player.hideBossBar(bar);
+                        }
+                    }, entry.bossBarTime * 20L);
+                    holder[0] = new ActiveBossBar(bar, hideTask);
+                    playerBars.add(holder[0]);
                 }
             }
             case "TITLE" -> {
@@ -371,14 +422,54 @@ public class AutoAnnouncementManager implements Listener {
     }
 
     private void playSound(Player player, String soundName, float volume, float pitch) {
+        if (soundName == null || soundName.isBlank()) return;
         try {
-            if (soundName.contains(":")) {
-                player.playSound(player.getLocation(), soundName, volume, pitch);
+            String trimmed = soundName.trim();
+            Sound resolved = resolveSound(trimmed);
+            if (resolved != null) {
+                player.playSound(player.getLocation(), resolved, volume, pitch);
             } else {
-                player.playSound(player.getLocation(), Sound.valueOf(soundName.toUpperCase(Locale.ROOT)), volume, pitch);
+                // Fallback for custom resource-pack sound keys
+                player.playSound(player.getLocation(), trimmed.toLowerCase(Locale.ROOT), volume, pitch);
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    private Sound resolveSound(String soundName) {
+        String lower = soundName.toLowerCase(Locale.ROOT);
+        if (lower.contains(":")) {
+            NamespacedKey key = NamespacedKey.fromString(lower);
+            return key != null ? Registry.SOUNDS.get(key) : null;
+        }
+        if (lower.contains(".")) {
+            return Registry.SOUNDS.get(NamespacedKey.minecraft(lower));
+        }
+
+        // Exact registry lookup for legacy uppercase enum names (e.g. ENTITY_EXPERIENCE_ORB_PICKUP -> entity.experience_orb.pickup)
+        Sound cached = getLegacySoundMap().get(soundName.toUpperCase(Locale.ROOT));
+        if (cached != null) return cached;
+
+        Sound direct = Registry.SOUNDS.get(NamespacedKey.minecraft(lower));
+        if (direct != null) return direct;
+
+        return Registry.SOUNDS.get(NamespacedKey.minecraft(lower.replace('_', '.')));
+    }
+
+    private Map<String, Sound> getLegacySoundMap() {
+        Map<String, Sound> map = this.legacySoundCache;
+        if (map != null) return map;
+
+        Map<String, Sound> built = new HashMap<>();
+        for (Sound sound : Registry.SOUNDS) {
+            NamespacedKey key = Registry.SOUNDS.getKey(sound);
+            if (key != null && NamespacedKey.MINECRAFT.equals(key.getNamespace())) {
+                String enumStyle = key.getKey().replace('.', '_').toUpperCase(Locale.ROOT);
+                built.putIfAbsent(enumStyle, sound);
+            }
+        }
+        this.legacySoundCache = built;
+        return built;
     }
 
     // -------------------------------------------------------------------------
@@ -393,6 +484,7 @@ public class AutoAnnouncementManager implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
+        clearBossBars(id);
         announcementMuted.remove(id);
         soundMuted.remove(id);
     }
@@ -459,6 +551,8 @@ public class AutoAnnouncementManager implements Listener {
     public String getLang(String path, String def) {
         return languageConfig != null ? languageConfig.getString(path, def) : def;
     }
+
+    private record ActiveBossBar(BossBar bar, BukkitTask hideTask) {}
 
     public record CustomPlaceholder(String token, String text, String hover, String clickType, String clickContent) {}
 
