@@ -12,6 +12,7 @@ import ever.green.hook.PapiExpansion;
 import ever.green.listener.*;
 import ever.green.manager.ActiveMessageManager;
 import ever.green.manager.ChannelManager;
+import ever.green.manager.ChatTriggerManager;
 import ever.green.util.FormatUtil;
 import net.kyori.adventure.text.Component;
 import org.bukkit.command.CommandMap;
@@ -33,6 +34,7 @@ public class Chat extends JavaPlugin {
     private AutoAnnouncementManager autoAnnouncementManager;
     private DiscordSRVHook discordHook;
     private Emojis emojiManager;
+    private ChatTriggerManager chatTriggerManager;
     private ChatListener chatListener;
 
     @Override
@@ -52,6 +54,7 @@ public class Chat extends JavaPlugin {
 
         this.emojiManager = new Emojis(this);
         this.emojiManager.reload();
+        this.chatTriggerManager = new ChatTriggerManager(this);
 
         if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             new PapiExpansion(this).register();
@@ -135,6 +138,7 @@ public class Chat extends JavaPlugin {
     public ActiveMessageManager getActiveMessageManager() { return activeMessageManager; }
     public DiscordSRVHook getDiscordHook() { return discordHook; }
     public Emojis getEmojiManager() { return emojiManager; }
+    public ChatTriggerManager getChatTriggerManager() { return chatTriggerManager; }
     public ChatListener getChatListener() { return chatListener; }
     public FileConfiguration getMessagesConfig() { return messagesConfig; }
 
@@ -142,6 +146,7 @@ public class Chat extends JavaPlugin {
         reloadConfig();
         messagesConfig = YamlConfiguration.loadConfiguration(messagesFile);
         if (emojiManager != null) emojiManager.reload();
+        if (chatTriggerManager != null) chatTriggerManager.reload();
         if (autoAnnouncementManager != null) autoAnnouncementManager.reload();
         registerDynamicCommands(); // Re-register commands if config changes!
     }

@@ -41,6 +41,9 @@ public class ChatListener implements Listener {
     public void clearPlayerState(UUID uuid) {
         localWarningCounter.remove(uuid);
         partyWarningCounter.remove(uuid);
+        if (plugin.getChatTriggerManager() != null) {
+            plugin.getChatTriggerManager().clearPlayer(uuid);
+        }
     }
 
     private void sendMsg(Player player, String key, String fallback, String... replacements) {
@@ -428,6 +431,9 @@ public class ChatListener implements Listener {
                 p.sendMessage(finalComponent);
             }
             Bukkit.getConsoleSender().sendMessage(finalComponent);
+            if (plugin.getChatTriggerManager() != null) {
+                plugin.getChatTriggerManager().checkAndRespond(player, sanitizedMessage, effectiveChannel);
+            }
             return;
         }
 
@@ -457,6 +463,10 @@ public class ChatListener implements Listener {
         }
 
         Bukkit.getConsoleSender().sendMessage(finalComponent);
+
+        if (plugin.getChatTriggerManager() != null) {
+            plugin.getChatTriggerManager().checkAndRespond(player, sanitizedMessage, effectiveChannel);
+        }
 
         if (enableDistance && !someoneHeard && shouldSendWarning(player, localWarningCounter)) {
             sendMsg(player, "noOneNearby", "{prefix}&cNo one is nearby to hear your message.");

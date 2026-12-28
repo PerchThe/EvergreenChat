@@ -151,3 +151,59 @@ channels:
       commands:
         - 'vc'
         - 'nomic'
+
+# ==========================================
+# CHAT HELP TRIGGERS (PRIVATE TIPS)
+# ==========================================
+chat_triggers:
+  enabled: true
+  cooldown_seconds: 90
+  triggers:
+    exclude_warp_wtb:
+      enabled: true
+      require_question: true
+      pattern: "(hide|exclude|private|remove).*(warp).*(wtb|shop|search)|(wtb|shop).*(hide|exclude|private).*(warp)"
+      messages:
+        - "&#48ab76Tip &8» &fUse &#7db597/excludewarp <warp> &fto hide your warp from &#7db597/wtb &fsearches (and &#7db597/includewarp <warp> &fto show it again)."
+    chest_shops:
+      enabled: true
+      require_question: true
+      pattern: "(make|create|set ?up|start).*(chest ?shop|a shop)|(change|edit|set).*(shop).*(price)|(check|see|view).*(recent )?(sales)"
+      messages:
+        - "&#48ab76Tip &8» &fLeft-click a chest with the item you want to sell and type the price in chat! Use &#7db597/cs price <amount> &fwhile looking at a shop to change price, &#7db597/sales all &ffor recent sales, and &#7db597/oos &ffor out-of-stock shops."
+    claims_delete_coords:
+      enabled: true
+      require_question: true
+      pattern: "(delete|remove|unclaim|undo|abandon).*(my |a )?claim|(check|see|find|get).*(claim).*(coord|location)|(coord|coords).*(my |a )?claim"
+      messages:
+        - "&#48ab76Tip &8» &fStand in your claim and use &#7db597/claim unclaim &fto delete it (or &#7db597/claim retract <blocks> &fto shrink it). Use &#7db597/claim list &fto see all your claims and their coordinates!"
+    pets_resource_world:
+      enabled: true
+      require_question: true
+      pattern: "(bring|move|get|take|tp|teleport).*(pet|dog|wolf|cat|horse|parrot|mob).*(resource|overworld|home|normal world|nest)|(resource world).*(pet|dog|cat|horse)"
+      messages:
+        - "&#48ab76Tip &8» &fUse a &#7db597Mob Egg &f(available from &#7db597/wtb &for crates) to pick up your pet in the Resource World and bring it back to the Overworld!"
+    warps_manage:
+      enabled: true
+      require_question: true
+      pattern: "(set|create|make|delete|remove).*(a |my )?(player ?)?warp\\b|(change|set).*(warp).*(icon|head)"
+      messages:
+        - "&#48ab76Tip &8» &fUse &#7db597/pw set <name> &fto create a warp, &#7db597/pw remove <name> &fto delete it, and &#7db597/pw icon set <warp> &fwhile holding an item to change its icon!"
+    scoreboard_toggle:
+      enabled: true
+      require_question: true
+      pattern: "(turn off|hide|remove|disable|toggle|smaller|resize).*(scoreboard|side ?bar|menu on the right|thing on the right|right side)"
+      messages:
+        - "&#48ab76Tip &8» &fUse &#7db597/sb &fto toggle or customize the scoreboard on the right side of your screen!"
+    tags_manage:
+      enabled: true
+      require_question: true
+      pattern: "(remove|unequip|equip|use|change|clear).*(my |a )?tag\\b"
+      messages:
+        - "&#48ab76Tip &8» &fUse &#7db597/tags &fto equip, switch, or remove your chat tag!"
+    entity_editor:
+      enabled: true
+      require_question: true
+      pattern: "(edit|pose|move|freeze|untame).*(armor ?stand|entity|entities)|(use|open).*(/ee\\b|entity ?editor)"
+      messages:
+        - "&#48ab76Tip &8» &fUse &#7db597/ee &fwhile looking at an armor stand or mob in your claim to edit it, or &#7db597/ee list &fto pick any nearby entity from a menu! &7(Budgie+)"
