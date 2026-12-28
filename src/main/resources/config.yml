@@ -19,7 +19,7 @@ join_messages:
     - "&7Hi there, &#A5EF8C{username}&7"
   first-join:
     enabled: true
-    delay_seconds: 20
+    delay_seconds: 7
     format:
       - ""
       - "&fWelcome &#48ab76{username} to &#7db597&lEvergreen&f, enjoy your stay!"

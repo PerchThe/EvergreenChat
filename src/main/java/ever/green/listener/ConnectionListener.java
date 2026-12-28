@@ -82,7 +82,7 @@ public class ConnectionListener implements Listener {
                 && isFirstJoin
                 && plugin.getConfig().getBoolean("join_messages.first-join.enabled");
         long firstJoinDelaySeconds = delayedFirstJoin
-                ? Math.max(0L, plugin.getConfig().getLong("join_messages.first-join.delay_seconds", 20L))
+                ? Math.max(0L, plugin.getConfig().getLong("join_messages.first-join.delay_seconds", 7L))
                 : 0L;
 
         // If delaying first-join welcome, register the pending task synchronously on tick 0 so instant-leave bots
