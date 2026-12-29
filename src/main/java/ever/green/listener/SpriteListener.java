@@ -16,10 +16,14 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.SignChangeEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.PrepareAnvilEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerEditBookEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BookMeta;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -294,6 +298,110 @@ public class SpriteListener implements Listener {
                     meta.lore(updated);
                     current.setItemMeta(meta);
                 }
+            }
+        });
+    }
+
+    private boolean isDeluxeMenusInventory(Inventory inv) {
+        if (inv == null || inv.getLocation() != null) return false;
+        InventoryHolder holder = inv.getHolder();
+        if (holder == null) return false;
+        return holder.getClass().getName().toLowerCase(Locale.ROOT).contains("deluxemenus");
+    }
+
+    private void applySpritesToMenu(Inventory inv, Player viewer) {
+        if (!isDeluxeMenusInventory(inv)) return;
+        int size = inv.getSize();
+        for (int slot = 0; slot < size; slot++) {
+            ItemStack item = inv.getItem(slot);
+            if (item == null || item.getType().isAir() || !item.hasItemMeta()) continue;
+            ItemMeta meta = item.getItemMeta();
+            if (meta == null) continue;
+
+            boolean changed = false;
+
+            if (meta.hasDisplayName()) {
+                Component name = meta.displayName();
+                if (name != null) {
+                    String plain = PlainTextComponentSerializer.plainText().serialize(name);
+                    if (plain.indexOf(':') >= 0) {
+                        Component replaced = applyMenuEmojisAndSprites(name, viewer);
+                        if (!replaced.equals(name)) {
+                            meta.displayName(replaced);
+                            changed = true;
+                        }
+                    }
+                }
+            }
+
+            if (meta.hasLore()) {
+                List<Component> lore = meta.lore();
+                if (lore != null && !lore.isEmpty()) {
+                    List<Component> updated = new ArrayList<>(lore.size());
+                    boolean loreChanged = false;
+                    for (Component line : lore) {
+                        if (line != null) {
+                            String plain = PlainTextComponentSerializer.plainText().serialize(line);
+                            if (plain.indexOf(':') >= 0) {
+                                Component replaced = applyMenuEmojisAndSprites(line, viewer);
+                                if (!replaced.equals(line)) {
+                                    loreChanged = true;
+                                    updated.add(replaced);
+                                    continue;
+                                }
+                            }
+                        }
+                        updated.add(line);
+                    }
+                    if (loreChanged) {
+                        meta.lore(updated);
+                        changed = true;
+                    }
+                }
+            }
+
+            if (changed) {
+                item.setItemMeta(meta);
+                inv.setItem(slot, item);
+            }
+        }
+    }
+
+    private Component applyMenuEmojisAndSprites(Component input, Player viewer) {
+        Component out = input;
+        if (plugin.getEmojiManager() != null) {
+            out = plugin.getEmojiManager().applyEmojis(out, false);
+        }
+        return SpriteUtil.applySprites(out, 8, viewer);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDeluxeMenuOpen(InventoryOpenEvent event) {
+        if (!(event.getPlayer() instanceof Player player)) return;
+        Inventory inv = event.getInventory();
+        if (!isDeluxeMenusInventory(inv)) return;
+
+        applySpritesToMenu(inv, player);
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline()) return;
+            Inventory top = player.getOpenInventory().getTopInventory();
+            if (top == inv) {
+                applySpritesToMenu(top, player);
+            }
+        });
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onDeluxeMenuClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) return;
+        Inventory top = event.getView().getTopInventory();
+        if (!isDeluxeMenusInventory(top)) return;
+
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline()) return;
+            Inventory currentTop = player.getOpenInventory().getTopInventory();
+            if (isDeluxeMenusInventory(currentTop)) {
+                applySpritesToMenu(currentTop, player);
             }
         });
     }
