@@ -17,22 +17,30 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.SignChangeEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.inventory.PrepareAnvilEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerEditBookEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BookMeta;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.scheduler.BukkitTask;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Applies :sprite:, :mob:, :item:, and :username: sprite emojis to signs, signed books,
@@ -49,9 +57,21 @@ public class SpriteListener implements Listener {
     );
 
     private final Chat plugin;
+    private final Set<UUID> openMenuViewers = ConcurrentHashMap.newKeySet();
+    private final BukkitTask menuRefreshTask;
+    private Method dmInMenuMethod;
+    private boolean dmChecked = false;
 
     public SpriteListener(Chat plugin) {
         this.plugin = plugin;
+        this.menuRefreshTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickOpenMenus, 10L, 10L);
+    }
+
+    public void shutdown() {
+        if (this.menuRefreshTask != null) {
+            this.menuRefreshTask.cancel();
+        }
+        this.openMenuViewers.clear();
     }
 
     /**
@@ -302,15 +322,68 @@ public class SpriteListener implements Listener {
         });
     }
 
-    private boolean isDeluxeMenusInventory(Inventory inv) {
+    private boolean isInDeluxeMenu(Player player) {
+        if (player == null) return false;
+        if (!dmChecked) {
+            dmChecked = true;
+            try {
+                Class<?> menuClass = Class.forName("com.extendedclip.deluxemenus.menu.Menu");
+                dmInMenuMethod = menuClass.getMethod("inMenu", Player.class);
+            } catch (Throwable ignored) {
+                dmInMenuMethod = null;
+            }
+        }
+        if (dmInMenuMethod != null) {
+            try {
+                return Boolean.TRUE.equals(dmInMenuMethod.invoke(null, player));
+            } catch (Throwable ignored) {}
+        }
+        return false;
+    }
+
+    private boolean isEligibleMenuInventory(Player player, Inventory inv, Component title) {
         if (inv == null || inv.getLocation() != null) return false;
+        if (inv.getType() != InventoryType.CHEST) return false;
+        if (isInDeluxeMenu(player)) return true;
+
         InventoryHolder holder = inv.getHolder();
-        if (holder == null) return false;
-        return holder.getClass().getName().toLowerCase(Locale.ROOT).contains("deluxemenus");
+        if (holder != null) {
+            String className = holder.getClass().getName().toLowerCase(Locale.ROOT);
+            if (className.contains("deluxemenus")) return true;
+            // DeluxeMenus uses Bukkit.createInventory(viewer, ...) so holder is often the viewing Player
+            if (!(holder instanceof Player)) return false;
+        }
+        if (title != null) {
+            String plain = PlainTextComponentSerializer.plainText().serialize(title);
+            if (plain.contains("Sprites") || plain.contains("Emojis") || plain.startsWith("Editing:")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void tickOpenMenus() {
+        if (openMenuViewers.isEmpty()) return;
+        Iterator<UUID> it = openMenuViewers.iterator();
+        while (it.hasNext()) {
+            UUID uuid = it.next();
+            Player player = Bukkit.getPlayer(uuid);
+            if (player == null || !player.isOnline()) {
+                it.remove();
+                continue;
+            }
+            Inventory top = player.getOpenInventory().getTopInventory();
+            Component title = player.getOpenInventory().title();
+            if (!isEligibleMenuInventory(player, top, title)) {
+                it.remove();
+                continue;
+            }
+            applySpritesToMenu(top, player);
+        }
     }
 
     private void applySpritesToMenu(Inventory inv, Player viewer) {
-        if (!isDeluxeMenusInventory(inv)) return;
+        if (inv == null || inv.getLocation() != null) return;
         int size = inv.getSize();
         for (int slot = 0; slot < size; slot++) {
             ItemStack item = inv.getItem(slot);
@@ -379,13 +452,15 @@ public class SpriteListener implements Listener {
     public void onDeluxeMenuOpen(InventoryOpenEvent event) {
         if (!(event.getPlayer() instanceof Player player)) return;
         Inventory inv = event.getInventory();
-        if (!isDeluxeMenusInventory(inv)) return;
+        Component title = event.getView().title();
+        if (!isEligibleMenuInventory(player, inv, title)) return;
 
+        openMenuViewers.add(player.getUniqueId());
         applySpritesToMenu(inv, player);
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!player.isOnline()) return;
             Inventory top = player.getOpenInventory().getTopInventory();
-            if (top == inv) {
+            if (isEligibleMenuInventory(player, top, player.getOpenInventory().title())) {
                 applySpritesToMenu(top, player);
             }
         });
@@ -395,14 +470,24 @@ public class SpriteListener implements Listener {
     public void onDeluxeMenuClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;
         Inventory top = event.getView().getTopInventory();
-        if (!isDeluxeMenusInventory(top)) return;
+        if (!isEligibleMenuInventory(player, top, event.getView().title())) return;
 
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!player.isOnline()) return;
             Inventory currentTop = player.getOpenInventory().getTopInventory();
-            if (isDeluxeMenusInventory(currentTop)) {
+            if (isEligibleMenuInventory(player, currentTop, player.getOpenInventory().title())) {
                 applySpritesToMenu(currentTop, player);
             }
         });
+    }
+
+    @EventHandler
+    public void onMenuClose(InventoryCloseEvent event) {
+        openMenuViewers.remove(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        openMenuViewers.remove(event.getPlayer().getUniqueId());
     }
 }

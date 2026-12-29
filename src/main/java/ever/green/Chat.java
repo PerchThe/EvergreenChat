@@ -36,6 +36,7 @@ public class Chat extends JavaPlugin {
     private Emojis emojiManager;
     private ChatTriggerManager chatTriggerManager;
     private ChatListener chatListener;
+    private SpriteListener spriteListener;
 
     @Override
     public void onEnable() {
@@ -68,7 +69,8 @@ public class Chat extends JavaPlugin {
         pm.registerEvents(this.chatListener, this);
         pm.registerEvents(new SystemListener(this), this);
         pm.registerEvents(new SleepListener(this), this);
-        pm.registerEvents(new SpriteListener(this), this);
+        this.spriteListener = new SpriteListener(this);
+        pm.registerEvents(this.spriteListener, this);
         pm.registerEvents(this.autoAnnouncementManager, this);
 
         getCommand("evergreenchat").setExecutor(new ChatCommand(this));
@@ -109,6 +111,9 @@ public class Chat extends JavaPlugin {
         }
         if (channelManager != null) {
             try { channelManager.saveData(); } catch (Throwable t) { getLogger().warning("Error saving channel data: " + t.getMessage()); }
+        }
+        if (spriteListener != null) {
+            try { spriteListener.shutdown(); } catch (Throwable ignored) {}
         }
         if (discordHook != null) {
             try { discordHook.unregister(); } catch (Throwable t) { getLogger().warning("Error unregistering DiscordSRV hook: " + t.getMessage()); }
