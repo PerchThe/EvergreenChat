@@ -7,11 +7,11 @@ disable_vanilla_sleep_messages: true
 chat_hover:
   enabled: true
   text:
-    - '&#ffff3aUsername &8| &7%player_name%'
-    - '&#ffff3aFirst Join &8| &7%plan_player_registered%'
-    - '&#ffff3aPronouns &8| &7%perchdescriptions_pronouns%'
-    - '&#ffff3aTimezone &8| &7%perchdescriptions_timezone%'
-    - '&#ffff3aRank &8| &7%luckperms_prefix_element_highest_on_track_ranks%'
+    - '&#48ab76Username &8| &f%player_name%'
+    - '&#48ab76First Join &8| &f%plan_player_registered%'
+    - '&#48ab76Pronouns &8| &f%perchdescriptions_pronouns%'
+    - '&#48ab76Timezone &8| &f%perchdescriptions_timezone%'
+    - '&#48ab76Rank &8| &f%luckperms_prefix_element_highest_on_track_ranks%'
 
 join_messages:
   mode: "CUSTOM"
