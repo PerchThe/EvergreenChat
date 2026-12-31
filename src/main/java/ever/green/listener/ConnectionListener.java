@@ -4,6 +4,7 @@ import ever.green.Chat;
 import ever.green.util.FormatUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Statistic;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -12,6 +13,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -23,20 +25,53 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class ConnectionListener implements Listener {
 
+    private static final long AUTO_VERIFY_MOVE_CM = 1_000L;      // 10 blocks
+    private static final long AUTO_VERIFY_PLAY_TICKS = 864_000L; // 12 hours
+    private static final long STAY_VERIFY_TICKS = 1_200L;        // 60 seconds
+    private static final Statistic[] MOVE_STATS = {
+            Statistic.WALK_ONE_CM,
+            Statistic.SPRINT_ONE_CM,
+            Statistic.CROUCH_ONE_CM,
+            Statistic.SWIM_ONE_CM,
+            Statistic.FLY_ONE_CM,
+            Statistic.BOAT_ONE_CM,
+            Statistic.HORSE_ONE_CM,
+            Statistic.AVIATE_ONE_CM
+    };
+
     private final Chat plugin;
     private final Random random = new Random();
     private final Map<UUID, Deque<Long>> recentEvents = new ConcurrentHashMap<>();
-    // Holds first-join players until they actually move min_move_blocks (default 5) from spawn
-    private final Map<UUID, PendingFirstJoin> pendingFirstJoins = new ConcurrentHashMap<>();
+    // Holds unverified players (first-join OR repeat zero-movement bots) until they move >= 5 blocks or stay >= 60s
+    private final Map<UUID, PendingJoin> pendingJoins = new ConcurrentHashMap<>();
 
-    private static final class PendingFirstJoin {
+    private static final class PendingJoin {
+        final boolean firstJoin;
         volatile Location origin;
         volatile boolean ready;
+        volatile BukkitTask stayTask;
 
-        PendingFirstJoin(Location origin) {
+        PendingJoin(boolean firstJoin, Location origin) {
+            this.firstJoin = firstJoin;
             this.origin = origin;
             this.ready = false;
         }
+    }
+
+    private static boolean isHistoricallyVerified(Player player) {
+        try {
+            if (player.getStatistic(Statistic.PLAY_ONE_MINUTE) >= AUTO_VERIFY_PLAY_TICKS) {
+                return true;
+            }
+            long movedCm = 0L;
+            for (Statistic stat : MOVE_STATS) {
+                movedCm += Math.max(0L, player.getStatistic(stat));
+                if (movedCm >= AUTO_VERIFY_MOVE_CM) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     public ConnectionListener(Chat plugin) {
@@ -91,21 +126,30 @@ public class ConnectionListener implements Listener {
         boolean customFirstJoin = mode.equals("CUSTOM")
                 && isFirstJoin
                 && plugin.getConfig().getBoolean("join_messages.first-join.enabled");
-        double minMoveBlocks = customFirstJoin
-                ? Math.max(0.0, plugin.getConfig().getDouble("join_messages.first-join.min_move_blocks", 5.0))
-                : 0.0;
+        double minMoveBlocks = Math.max(0.0, plugin.getConfig().getDouble("join_messages.first-join.min_move_blocks", 5.0));
+        boolean holdGhostJoin = mode.equals("CUSTOM")
+                && minMoveBlocks > 0.0
+                && (customFirstJoin || !isHistoricallyVerified(player));
 
-        // Register pending first-join on tick 0 so instant-leave bots never emit a stray quit message.
-        // Anchor their origin 10 ticks later after any EssentialsSpawn join teleport has settled.
-        if (customFirstJoin && minMoveBlocks > 0.0) {
+        // Hold join/quit messages for any unverified account (first-join OR repeat zero-movement bot)
+        // until they move >= 5 blocks or stay >= 60 seconds.
+        if (holdGhostJoin) {
             UUID uuid = player.getUniqueId();
-            PendingFirstJoin pending = new PendingFirstJoin(player.getLocation().clone());
-            pendingFirstJoins.put(uuid, pending);
+            PendingJoin pending = new PendingJoin(customFirstJoin, player.getLocation().clone());
+            PendingJoin prev = pendingJoins.put(uuid, pending);
+            if (prev != null && prev.stayTask != null) {
+                prev.stayTask.cancel();
+            }
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                PendingFirstJoin cur = pendingFirstJoins.get(uuid);
+                PendingJoin cur = pendingJoins.get(uuid);
                 if (cur == pending && player.isOnline()) {
                     cur.origin = player.getLocation().clone();
                     cur.ready = true;
+                    cur.stayTask = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                        if (pendingJoins.remove(uuid, pending) && player.isOnline()) {
+                            releaseJoinBroadcast(player, pending.firstJoin);
+                        }
+                    }, STAY_VERIFY_TICKS);
                 }
             }, 10L);
         }
@@ -115,25 +159,8 @@ public class ConnectionListener implements Listener {
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!player.isOnline()) return;
 
-            if (mode.equals("CUSTOM")) {
-                if (customFirstJoin) {
-                    if (minMoveBlocks <= 0.0) {
-                        broadcastFirstJoin(player);
-                    }
-                } else if (!isRateLimited(player.getUniqueId())) {
-                    String msg = null;
-                    ConfigurationSection custom = plugin.getConfig().getConfigurationSection("join_messages.custom_messages");
-                    if (custom != null) {
-                        for (String key : custom.getKeys(false)) {
-                            if (player.hasPermission("evergreen.join." + key)) {
-                                msg = getRandomMessage(custom, key);
-                                break;
-                            }
-                        }
-                    }
-                    if (msg == null) msg = getRandomMessage(plugin.getConfig(), "join_messages.format");
-                    if (msg != null) Bukkit.broadcast(FormatUtil.parse(player, msg));
-                }
+            if (mode.equals("CUSTOM") && !holdGhostJoin) {
+                releaseJoinBroadcast(player, customFirstJoin);
             }
 
             // Execute Commands
@@ -148,9 +175,29 @@ public class ConnectionListener implements Listener {
         }, 5L); // Reduced to 5 ticks!
     }
 
+    private void releaseJoinBroadcast(Player player, boolean firstJoin) {
+        if (firstJoin) {
+            broadcastFirstJoin(player);
+            return;
+        }
+        if (isRateLimited(player.getUniqueId())) return;
+        String msg = null;
+        ConfigurationSection custom = plugin.getConfig().getConfigurationSection("join_messages.custom_messages");
+        if (custom != null) {
+            for (String key : custom.getKeys(false)) {
+                if (player.hasPermission("evergreen.join." + key)) {
+                    msg = getRandomMessage(custom, key);
+                    break;
+                }
+            }
+        }
+        if (msg == null) msg = getRandomMessage(plugin.getConfig(), "join_messages.format");
+        if (msg != null) Bukkit.broadcast(FormatUtil.parse(player, msg));
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onFirstJoinMove(PlayerMoveEvent event) {
-        if (pendingFirstJoins.isEmpty()) return;
+        if (pendingJoins.isEmpty()) return;
         Location to = event.getTo();
         if (to == null) return;
         Location from = event.getFrom();
@@ -160,7 +207,7 @@ public class ConnectionListener implements Listener {
 
         Player player = event.getPlayer();
         UUID uuid = player.getUniqueId();
-        PendingFirstJoin pending = pendingFirstJoins.get(uuid);
+        PendingJoin pending = pendingJoins.get(uuid);
         if (pending == null || !pending.ready) return;
 
         Location origin = pending.origin;
@@ -174,8 +221,11 @@ public class ConnectionListener implements Listener {
             movedEnough = (dx * dx + dz * dz) >= (minBlocks * minBlocks);
         }
 
-        if (movedEnough && pendingFirstJoins.remove(uuid, pending)) {
-            broadcastFirstJoin(player);
+        if (movedEnough && pendingJoins.remove(uuid, pending)) {
+            if (pending.stayTask != null) {
+                pending.stayTask.cancel();
+            }
+            releaseJoinBroadcast(player, pending.firstJoin);
         }
     }
 
@@ -201,8 +251,12 @@ public class ConnectionListener implements Listener {
             plugin.getChatListener().clearPlayerState(player.getUniqueId());
         }
 
-        // If a brand-new player/bot left before moving 5 blocks, suppress the quit message too
-        if (pendingFirstJoins.remove(uuid) != null) {
+        // If an unverified player/bot left before moving 5 blocks or staying 60s, suppress the quit message too
+        PendingJoin pending = pendingJoins.remove(uuid);
+        if (pending != null) {
+            if (pending.stayTask != null) {
+                pending.stayTask.cancel();
+            }
             event.quitMessage(null);
             return;
         }
