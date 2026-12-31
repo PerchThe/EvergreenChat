@@ -2,17 +2,16 @@ package ever.green.listener;
 
 import ever.green.Chat;
 import ever.green.util.FormatUtil;
-import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-
-import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -27,7 +26,18 @@ public class ConnectionListener implements Listener {
     private final Chat plugin;
     private final Random random = new Random();
     private final Map<UUID, Deque<Long>> recentEvents = new ConcurrentHashMap<>();
-    private final Map<UUID, BukkitTask> pendingFirstJoins = new ConcurrentHashMap<>();
+    // Holds first-join players until they actually move min_move_blocks (default 5) from spawn
+    private final Map<UUID, PendingFirstJoin> pendingFirstJoins = new ConcurrentHashMap<>();
+
+    private static final class PendingFirstJoin {
+        volatile Location origin;
+        volatile boolean ready;
+
+        PendingFirstJoin(Location origin) {
+            this.origin = origin;
+            this.ready = false;
+        }
+    }
 
     public ConnectionListener(Chat plugin) {
         this.plugin = plugin;
@@ -78,26 +88,26 @@ public class ConnectionListener implements Listener {
         }
 
         boolean isFirstJoin = !player.hasPlayedBefore();
-        boolean delayedFirstJoin = mode.equals("CUSTOM")
+        boolean customFirstJoin = mode.equals("CUSTOM")
                 && isFirstJoin
                 && plugin.getConfig().getBoolean("join_messages.first-join.enabled");
-        long firstJoinDelaySeconds = delayedFirstJoin
-                ? Math.max(0L, plugin.getConfig().getLong("join_messages.first-join.delay_seconds", 7L))
-                : 0L;
+        double minMoveBlocks = customFirstJoin
+                ? Math.max(0.0, plugin.getConfig().getDouble("join_messages.first-join.min_move_blocks", 5.0))
+                : 0.0;
 
-        // If delaying first-join welcome, register the pending task synchronously on tick 0 so instant-leave bots
-        // never emit a stray quit message even if they disconnect within the first 5 ticks.
-        if (delayedFirstJoin && firstJoinDelaySeconds > 0L) {
+        // Register pending first-join on tick 0 so instant-leave bots never emit a stray quit message.
+        // Anchor their origin 10 ticks later after any EssentialsSpawn join teleport has settled.
+        if (customFirstJoin && minMoveBlocks > 0.0) {
             UUID uuid = player.getUniqueId();
-            BukkitTask prev = pendingFirstJoins.remove(uuid);
-            if (prev != null) prev.cancel();
-            BukkitTask task = Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                pendingFirstJoins.remove(uuid);
-                if (player.isOnline()) {
-                    broadcastFirstJoin(player);
+            PendingFirstJoin pending = new PendingFirstJoin(player.getLocation().clone());
+            pendingFirstJoins.put(uuid, pending);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                PendingFirstJoin cur = pendingFirstJoins.get(uuid);
+                if (cur == pending && player.isOnline()) {
+                    cur.origin = player.getLocation().clone();
+                    cur.ready = true;
                 }
-            }, firstJoinDelaySeconds * 20L);
-            pendingFirstJoins.put(uuid, task);
+            }, 10L);
         }
 
         // 3. Schedule custom message system to execute 5 ticks (0.25 seconds) later.
@@ -106,8 +116,8 @@ public class ConnectionListener implements Listener {
             if (!player.isOnline()) return;
 
             if (mode.equals("CUSTOM")) {
-                if (delayedFirstJoin) {
-                    if (firstJoinDelaySeconds == 0L) {
+                if (customFirstJoin) {
+                    if (minMoveBlocks <= 0.0) {
                         broadcastFirstJoin(player);
                     }
                 } else if (!isRateLimited(player.getUniqueId())) {
@@ -138,6 +148,37 @@ public class ConnectionListener implements Listener {
         }, 5L); // Reduced to 5 ticks!
     }
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onFirstJoinMove(PlayerMoveEvent event) {
+        if (pendingFirstJoins.isEmpty()) return;
+        Location to = event.getTo();
+        if (to == null) return;
+        Location from = event.getFrom();
+        if (from.getBlockX() == to.getBlockX() && from.getBlockZ() == to.getBlockZ() && from.getWorld() == to.getWorld()) {
+            return;
+        }
+
+        Player player = event.getPlayer();
+        UUID uuid = player.getUniqueId();
+        PendingFirstJoin pending = pendingFirstJoins.get(uuid);
+        if (pending == null || !pending.ready) return;
+
+        Location origin = pending.origin;
+        double minBlocks = Math.max(0.0, plugin.getConfig().getDouble("join_messages.first-join.min_move_blocks", 5.0));
+        boolean movedEnough;
+        if (origin == null || origin.getWorld() != to.getWorld()) {
+            movedEnough = true;
+        } else {
+            double dx = to.getX() - origin.getX();
+            double dz = to.getZ() - origin.getZ();
+            movedEnough = (dx * dx + dz * dz) >= (minBlocks * minBlocks);
+        }
+
+        if (movedEnough && pendingFirstJoins.remove(uuid, pending)) {
+            broadcastFirstJoin(player);
+        }
+    }
+
     private void broadcastFirstJoin(Player player) {
         if (plugin.getConfig().isList("join_messages.first-join.format")) {
             for (String line : plugin.getConfig().getStringList("join_messages.first-join.format")) {
@@ -160,10 +201,8 @@ public class ConnectionListener implements Listener {
             plugin.getChatListener().clearPlayerState(player.getUniqueId());
         }
 
-        // If a brand-new player/bot left before the delayed welcome fired, cancel it and suppress the quit message too
-        BukkitTask pendingWelcome = pendingFirstJoins.remove(uuid);
-        if (pendingWelcome != null) {
-            pendingWelcome.cancel();
+        // If a brand-new player/bot left before moving 5 blocks, suppress the quit message too
+        if (pendingFirstJoins.remove(uuid) != null) {
             event.quitMessage(null);
             return;
         }
