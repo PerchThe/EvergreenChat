@@ -72,6 +72,9 @@ public class Chat extends JavaPlugin {
         this.spriteListener = new SpriteListener(this);
         pm.registerEvents(this.spriteListener, this);
         pm.registerEvents(this.autoAnnouncementManager, this);
+        if (pm.isPluginEnabled("Essentials")) {
+            pm.registerEvents(new PrivateMessageListener(this), this);
+        }
 
         getCommand("evergreenchat").setExecutor(new ChatCommand(this));
 

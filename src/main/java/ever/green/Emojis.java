@@ -32,9 +32,9 @@ public final class Emojis implements Listener {
     private volatile List<Rule> rules = List.of();
     private volatile Map<String, String> tokenToOutput = Map.of();
 
+    // Private message commands (/msg, /r, /tell, /pm, /whisper, etc.) are handled by PrivateMessageListener
+    // with full colors, hover text, and Minecraft 26.x Adventure sprites.
     private final Set<String> messageCommands = Set.of(
-            "/msg", "/m", "/t", "/pm", "/tell", "/w", "/whisper", "/emsg", "/epm", "/etell", "/ewhisper",
-            "/r", "/reply", "/er", "/ereply",
             "/me", "/eme", "/action", "/broadcast", "/ebroadcast", "/bc", "/ebc"
     );
 
