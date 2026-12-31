@@ -167,7 +167,7 @@ public class PrivateMessageListener implements Listener {
     private Component buildSocialSpyComponent(String fromMarkup, String toMarkup, Component msgComp) {
         String sentinel = "⟦EGPM_SS⟧";
         String template = "<#7db597><bold>S </bold><dark_gray>|</dark_gray> <#7db597>(</#7db597><#48ab76>" + fromMarkup
-                + "<gray> </gray><#BCBCBC>» </#BCBCBC><#48ab76>" + toMarkup
+                + "<gray> </gray><dark_gray>» </dark_gray><#48ab76>" + toMarkup
                 + "<#7db597>) </#7db597><#E5E5E5>" + sentinel;
         Component base = FormatUtil.format(template);
         return base.replaceText(TextReplacementConfig.builder()
