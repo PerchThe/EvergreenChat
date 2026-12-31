@@ -2,6 +2,7 @@ package ever.green.listener;
 
 import ever.green.Chat;
 import ever.green.util.FormatUtil;
+import github.scarsz.discordsrv.DiscordSRV;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Statistic;
@@ -59,6 +60,9 @@ public class ConnectionListener implements Listener {
     }
 
     private static boolean isHistoricallyVerified(Player player) {
+        if (isDiscordLinked(player.getUniqueId())) {
+            return true;
+        }
         try {
             if (player.getStatistic(Statistic.PLAY_ONE_MINUTE) >= AUTO_VERIFY_PLAY_TICKS) {
                 return true;
@@ -72,6 +76,18 @@ public class ConnectionListener implements Listener {
             }
         } catch (Throwable ignored) {}
         return false;
+    }
+
+    private static boolean isDiscordLinked(UUID uuid) {
+        if (!Bukkit.getPluginManager().isPluginEnabled("DiscordSRV")) return false;
+        try {
+            DiscordSRV srv = DiscordSRV.getPlugin();
+            return srv != null
+                    && srv.getAccountLinkManager() != null
+                    && srv.getAccountLinkManager().getDiscordId(uuid) != null;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     public ConnectionListener(Chat plugin) {
