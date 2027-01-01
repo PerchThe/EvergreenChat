@@ -554,8 +554,10 @@ public final class SpriteUtil {
     }
 
     private static Component applySpritesRecursive(Component comp, int maxReplacements, Player viewer, AtomicInteger count) {
-        // Never corrupt clickable URL components
-        if (comp.clickEvent() != null && comp.clickEvent().action() == ClickEvent.Action.OPEN_URL) {
+        // Never corrupt clickable URL or command link components
+        if (comp.clickEvent() != null
+                && (comp.clickEvent().action() == ClickEvent.Action.OPEN_URL
+                || comp.clickEvent().action() == ClickEvent.Action.RUN_COMMAND)) {
             return comp;
         }
 

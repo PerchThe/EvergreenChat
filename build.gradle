@@ -41,6 +41,7 @@ dependencies {
         transitive = false
     }
     compileOnly files('libs/mcMMO.jar')
+    compileOnly files('../EvergreenWarps/build/libs/EvergreenWarps-1.0.0.jar')
     compileOnly 'net.dv8tion:JDA:4.4.0_352'
     compileOnly 'com.sk89q.worldguard:worldguard-bukkit:7.0.9'
     compileOnly 'com.sk89q.worldedit:worldedit-bukkit:7.2.17'

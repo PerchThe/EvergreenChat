@@ -50,12 +50,15 @@ public class PrivateMessageListener implements Listener {
         Component baseComp = FormatUtil.format(safeMessage);
 
         Component renderedComp = baseComp;
+        if (plugin.getWarpChatLinkManager() != null) {
+            renderedComp = plugin.getWarpChatLinkManager().applyWarpLinks(renderedComp);
+        }
         if (plugin.getEmojiManager() != null) {
             renderedComp = plugin.getEmojiManager().applyEmojis(renderedComp, true);
         }
         renderedComp = SpriteUtil.applySprites(renderedComp, 6);
 
-        // If nothing changed (no emojis and no sprites), let EssentialsX handle it completely natively
+        // If nothing changed (no warp links, no emojis, and no sprites), let EssentialsX handle it completely natively
         if (renderedComp.equals(baseComp)) {
             return;
         }
@@ -67,7 +70,7 @@ public class PrivateMessageListener implements Listener {
         IMessageRecipient targetRec = event.getRecipient();
         if (senderRec == null || targetRec == null) return;
 
-        // Apply clickable URLs BEFORE emojis/sprites so URLs aren't broken by emoji tokens
+        // Apply clickable URLs & warp links BEFORE emojis/sprites so links aren't broken by emoji tokens
         String linkColor = plugin.getMessagesConfig().getString("link_color", "&#48ab76");
         Component msgComp = baseComp.replaceText(TextReplacementConfig.builder()
                 .match(URL_PATTERN)
@@ -78,6 +81,9 @@ public class PrivateMessageListener implements Listener {
                             .clickEvent(ClickEvent.openUrl(clickableUrl))
                             .hoverEvent(HoverEvent.showText(FormatUtil.format("&7Click to visit: &f" + clickableUrl)));
                 }).build());
+        if (plugin.getWarpChatLinkManager() != null) {
+            msgComp = plugin.getWarpChatLinkManager().applyWarpLinks(msgComp);
+        }
         if (plugin.getEmojiManager() != null) {
             msgComp = plugin.getEmojiManager().applyEmojis(msgComp, true);
         }

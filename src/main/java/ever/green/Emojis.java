@@ -139,7 +139,9 @@ public final class Emojis implements Listener {
     }
 
     private Component applyEmojisRecursive(Component comp, List<Rule> currentRules, boolean withHover) {
-        if (comp.clickEvent() != null && comp.clickEvent().action() == ClickEvent.Action.OPEN_URL) {
+        if (comp.clickEvent() != null
+                && (comp.clickEvent().action() == ClickEvent.Action.OPEN_URL
+                || comp.clickEvent().action() == ClickEvent.Action.RUN_COMMAND)) {
             return comp;
         }
 

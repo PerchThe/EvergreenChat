@@ -13,6 +13,7 @@ import ever.green.listener.*;
 import ever.green.manager.ActiveMessageManager;
 import ever.green.manager.ChannelManager;
 import ever.green.manager.ChatTriggerManager;
+import ever.green.manager.WarpChatLinkManager;
 import ever.green.util.FormatUtil;
 import net.kyori.adventure.text.Component;
 import org.bukkit.command.CommandMap;
@@ -37,6 +38,7 @@ public class Chat extends JavaPlugin {
     private ChatTriggerManager chatTriggerManager;
     private ChatListener chatListener;
     private SpriteListener spriteListener;
+    private WarpChatLinkManager warpChatLinkManager;
 
     @Override
     public void onEnable() {
@@ -71,6 +73,7 @@ public class Chat extends JavaPlugin {
         pm.registerEvents(new SleepListener(this), this);
         this.spriteListener = new SpriteListener(this);
         pm.registerEvents(this.spriteListener, this);
+        this.warpChatLinkManager = new WarpChatLinkManager(this);
         pm.registerEvents(this.autoAnnouncementManager, this);
         if (pm.isPluginEnabled("Essentials")) {
             pm.registerEvents(new PrivateMessageListener(this), this);
@@ -118,6 +121,9 @@ public class Chat extends JavaPlugin {
         if (spriteListener != null) {
             try { spriteListener.shutdown(); } catch (Throwable ignored) {}
         }
+        if (warpChatLinkManager != null) {
+            try { warpChatLinkManager.shutdown(); } catch (Throwable ignored) {}
+        }
         if (discordHook != null) {
             try { discordHook.unregister(); } catch (Throwable t) { getLogger().warning("Error unregistering DiscordSRV hook: " + t.getMessage()); }
         }
@@ -148,6 +154,7 @@ public class Chat extends JavaPlugin {
     public Emojis getEmojiManager() { return emojiManager; }
     public ChatTriggerManager getChatTriggerManager() { return chatTriggerManager; }
     public ChatListener getChatListener() { return chatListener; }
+    public WarpChatLinkManager getWarpChatLinkManager() { return warpChatLinkManager; }
     public FileConfiguration getMessagesConfig() { return messagesConfig; }
 
     public void reloadConfigs() {
@@ -156,6 +163,7 @@ public class Chat extends JavaPlugin {
         if (emojiManager != null) emojiManager.reload();
         if (chatTriggerManager != null) chatTriggerManager.reload();
         if (autoAnnouncementManager != null) autoAnnouncementManager.reload();
+        if (warpChatLinkManager != null) warpChatLinkManager.syncAllCompletions();
         registerDynamicCommands(); // Re-register commands if config changes!
     }
 

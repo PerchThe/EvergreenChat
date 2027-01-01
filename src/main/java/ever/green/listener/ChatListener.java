@@ -232,6 +232,11 @@ public class ChatListener implements Listener {
                             .hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(FormatUtil.format("&7Click to visit: &f" + clickableUrl)));
                 }).build());
 
+        // Turn [/w <warp>] links into clickable Evergreen warp links BEFORE emojis & sprites
+        if (plugin.getWarpChatLinkManager() != null) {
+            messageComp = plugin.getWarpChatLinkManager().applyWarpLinks(messageComp);
+        }
+
         if (plugin.getEmojiManager() != null) {
             messageComp = plugin.getEmojiManager().applyEmojis(messageComp, true);
         }
