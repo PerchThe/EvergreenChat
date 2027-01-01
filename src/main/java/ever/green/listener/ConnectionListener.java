@@ -13,6 +13,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.metadata.MetadataValue;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayDeque;
@@ -74,6 +75,14 @@ public class ConnectionListener implements Listener {
         return false;
     }
 
+    private static boolean isPlayerVanished(Player player) {
+        if (player == null) return false;
+        for (MetadataValue meta : player.getMetadata("vanished")) {
+            if (meta.asBoolean()) return true;
+        }
+        return false;
+    }
+
     public ConnectionListener(Chat plugin) {
         this.plugin = plugin;
     }
@@ -120,6 +129,11 @@ public class ConnectionListener implements Listener {
         // 2. Instantly wipe the vanilla message right now on tick 0 so it never shows up
         if (mode.equals("DISABLED") || mode.equals("CUSTOM")) {
             event.joinMessage(null);
+        }
+
+        // Vanished players join silently — never broadcast join messages or trigger ghost-join timers
+        if (isPlayerVanished(player)) {
+            return;
         }
 
         boolean isFirstJoin = !player.hasPlayedBefore();
@@ -176,6 +190,7 @@ public class ConnectionListener implements Listener {
     }
 
     private void releaseJoinBroadcast(Player player, boolean firstJoin) {
+        if (isPlayerVanished(player)) return;
         if (firstJoin) {
             broadcastFirstJoin(player);
             return;
@@ -262,6 +277,10 @@ public class ConnectionListener implements Listener {
         }
 
         String mode = plugin.getConfig().getString("quit_messages.mode", "CUSTOM").toUpperCase();
+        if (isPlayerVanished(player)) {
+            event.quitMessage(null);
+            return;
+        }
         if (mode.equals("DISABLED")) {
             event.quitMessage(null);
         } else if (mode.equals("CUSTOM")) {
