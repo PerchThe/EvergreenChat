@@ -29,6 +29,11 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.sql.*;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -209,11 +214,12 @@ public class AutoAnnouncementManager implements Listener {
             try { bbProgress = Float.parseFloat(sec.getString("bossbar.progress", "1.0")); } catch (Exception ignored) {}
             bbProgress = Math.max(0.0f, Math.min(1.0f, bbProgress));
             int bbTime = Math.max(1, Math.min(60, sec.getInt("bossbar.interval", 5)));
+            Instant expiresAt = parseExpiry(sec.getString("expires-at", null), id);
 
             AnnouncementEntry entry = new AnnouncementEntry(id, interval, worlds, permission, sound, volume, pitch,
-                    lines, typeStr, bbColor, bbStyle, bbProgress, bbTime);
+                    lines, typeStr, bbColor, bbStyle, bbProgress, bbTime, expiresAt);
             announcements.add(entry);
-            if (interval >= 1) {
+            if (interval >= 1 && !entry.isExpired()) {
                 eligible.add(entry);
             }
         }
@@ -222,7 +228,11 @@ public class AutoAnnouncementManager implements Listener {
         if (!globalMode) {
             for (AnnouncementEntry entry : eligible) {
                 long periodTicks = entry.interval * 20L;
-                BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> broadcast(entry), periodTicks, periodTicks);
+                BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+                    if (!entry.isExpired()) {
+                        broadcast(entry);
+                    }
+                }, periodTicks, periodTicks);
                 tasks.add(task);
             }
             return;
@@ -256,13 +266,44 @@ public class AutoAnnouncementManager implements Listener {
         BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             if (Bukkit.getOnlinePlayers().isEmpty()) return;
             if (randomOrder) {
-                index[0] = random.nextInt(list.size());
+                List<AnnouncementEntry> active = new ArrayList<>(list.size());
+                for (AnnouncementEntry e : list) {
+                    if (!e.isExpired()) active.add(e);
+                }
+                if (active.isEmpty()) return;
+                broadcast(active.get(random.nextInt(active.size())));
             } else {
-                index[0] = (index[0] + 1) % list.size();
+                int size = list.size();
+                for (int tries = 0; tries < size; tries++) {
+                    index[0] = (index[0] + 1) % size;
+                    AnnouncementEntry candidate = list.get(index[0]);
+                    if (!candidate.isExpired()) {
+                        broadcast(candidate);
+                        return;
+                    }
+                }
             }
-            broadcast(list.get(index[0]));
         }, ticks, ticks);
         tasks.add(task);
+    }
+
+    private Instant parseExpiry(String raw, String id) {
+        if (raw == null || raw.isBlank()) return null;
+        String s = raw.trim();
+        try {
+            return Instant.parse(s);
+        } catch (Exception ignored) {}
+        try {
+            return OffsetDateTime.parse(s).toInstant();
+        } catch (Exception ignored) {}
+        try {
+            return LocalDateTime.parse(s).atZone(ZoneId.systemDefault()).toInstant();
+        } catch (Exception ignored) {}
+        try {
+            return LocalDate.parse(s).atStartOfDay(ZoneId.systemDefault()).toInstant();
+        } catch (Exception ignored) {}
+        plugin.getLogger().warning("[Announcements] Could not parse expires-at '" + s + "' for announcement " + id);
+        return null;
     }
 
     public void stopTasks() {
@@ -317,6 +358,7 @@ public class AutoAnnouncementManager implements Listener {
     }
 
     public void broadcast(AnnouncementEntry entry) {
+        if (entry == null || entry.isExpired()) return;
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (entry.permission != null && !player.hasPermission(entry.permission)) continue;
             if (!entry.worlds.isEmpty() && !entry.worlds.contains(player.getWorld().getName())) continue;
@@ -569,6 +611,11 @@ public class AutoAnnouncementManager implements Listener {
             String bossBarColor,
             String bossBarStyle,
             float bossBarProgress,
-            int bossBarTime
-    ) {}
+            int bossBarTime,
+            Instant expiresAt
+    ) {
+        public boolean isExpired() {
+            return expiresAt != null && Instant.now().isAfter(expiresAt);
+        }
+    }
 }
