@@ -215,9 +215,10 @@ public class AutoAnnouncementManager implements Listener {
             bbProgress = Math.max(0.0f, Math.min(1.0f, bbProgress));
             int bbTime = Math.max(1, Math.min(60, sec.getInt("bossbar.interval", 5)));
             Instant expiresAt = parseExpiry(sec.getString("expires-at", null), id);
+            boolean bypassIgnore = sec.getBoolean("bypass-ignore", false);
 
             AnnouncementEntry entry = new AnnouncementEntry(id, interval, worlds, permission, sound, volume, pitch,
-                    lines, typeStr, bbColor, bbStyle, bbProgress, bbTime, expiresAt);
+                    lines, typeStr, bbColor, bbStyle, bbProgress, bbTime, expiresAt, bypassIgnore);
             announcements.add(entry);
             if (interval >= 1 && !entry.isExpired()) {
                 eligible.add(entry);
@@ -362,7 +363,7 @@ public class AutoAnnouncementManager implements Listener {
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (entry.permission != null && !player.hasPermission(entry.permission)) continue;
             if (!entry.worlds.isEmpty() && !entry.worlds.contains(player.getWorld().getName())) continue;
-            if (isAnnouncementMuted(player.getUniqueId())) continue;
+            if (!entry.bypassIgnore && isAnnouncementMuted(player.getUniqueId())) continue;
             sendToPlayer(player, entry);
         }
     }
@@ -612,7 +613,8 @@ public class AutoAnnouncementManager implements Listener {
             String bossBarStyle,
             float bossBarProgress,
             int bossBarTime,
-            Instant expiresAt
+            Instant expiresAt,
+            boolean bypassIgnore
     ) {
         public boolean isExpired() {
             return expiresAt != null && Instant.now().isAfter(expiresAt);
