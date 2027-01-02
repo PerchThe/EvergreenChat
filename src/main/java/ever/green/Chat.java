@@ -40,6 +40,8 @@ public class Chat extends JavaPlugin {
     private ChatListener chatListener;
     private SpriteListener spriteListener;
     private WarpChatLinkManager warpChatLinkManager;
+    private PapiExpansion papiExpansion;
+    private InfiniteAnnouncementsPapi announcementsPapi;
 
     @Override
     public void onEnable() {
@@ -61,8 +63,10 @@ public class Chat extends JavaPlugin {
         this.chatTriggerManager = new ChatTriggerManager(this);
 
         if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
-            new PapiExpansion(this).register();
-            new InfiniteAnnouncementsPapi(this.autoAnnouncementManager).register();
+            this.papiExpansion = new PapiExpansion(this);
+            this.papiExpansion.register();
+            this.announcementsPapi = new InfiniteAnnouncementsPapi(this.autoAnnouncementManager);
+            this.announcementsPapi.register();
         }
 
         this.connectionListener = new ConnectionListener(this);
@@ -128,6 +132,12 @@ public class Chat extends JavaPlugin {
         }
         if (discordHook != null) {
             try { discordHook.unregister(); } catch (Throwable t) { getLogger().warning("Error unregistering DiscordSRV hook: " + t.getMessage()); }
+        }
+        if (papiExpansion != null) {
+            try { papiExpansion.unregister(); } catch (Throwable ignored) {}
+        }
+        if (announcementsPapi != null) {
+            try { announcementsPapi.unregister(); } catch (Throwable ignored) {}
         }
         getLogger().info("EvergreenChat is shutting down.");
     }
