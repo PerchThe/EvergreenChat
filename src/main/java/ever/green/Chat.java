@@ -36,6 +36,7 @@ public class Chat extends JavaPlugin {
     private DiscordSRVHook discordHook;
     private Emojis emojiManager;
     private ChatTriggerManager chatTriggerManager;
+    private ConnectionListener connectionListener;
     private ChatListener chatListener;
     private SpriteListener spriteListener;
     private WarpChatLinkManager warpChatLinkManager;
@@ -64,10 +65,11 @@ public class Chat extends JavaPlugin {
             new InfiniteAnnouncementsPapi(this.autoAnnouncementManager).register();
         }
 
+        this.connectionListener = new ConnectionListener(this);
         this.chatListener = new ChatListener(this);
 
         PluginManager pm = getServer().getPluginManager();
-        pm.registerEvents(new ConnectionListener(this), this);
+        pm.registerEvents(this.connectionListener, this);
         pm.registerEvents(this.chatListener, this);
         pm.registerEvents(new SystemListener(this), this);
         pm.registerEvents(new SleepListener(this), this);
@@ -153,6 +155,7 @@ public class Chat extends JavaPlugin {
     public DiscordSRVHook getDiscordHook() { return discordHook; }
     public Emojis getEmojiManager() { return emojiManager; }
     public ChatTriggerManager getChatTriggerManager() { return chatTriggerManager; }
+    public ConnectionListener getConnectionListener() { return connectionListener; }
     public ChatListener getChatListener() { return chatListener; }
     public WarpChatLinkManager getWarpChatLinkManager() { return warpChatLinkManager; }
     public FileConfiguration getMessagesConfig() { return messagesConfig; }

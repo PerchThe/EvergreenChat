@@ -10,9 +10,14 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.metadata.MetadataValue;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -29,6 +34,9 @@ public class ConnectionListener implements Listener {
     private static final long AUTO_VERIFY_MOVE_CM = 1_000L;      // 10 blocks
     private static final long AUTO_VERIFY_PLAY_TICKS = 864_000L; // 12 hours
     private static final long STAY_VERIFY_TICKS = 1_200L;        // 60 seconds
+    private static final float MIN_LOOK_YAW_DEG = 20.0f;
+    private static final float MIN_LOOK_PITCH_DEG = 15.0f;
+    private static final double MIN_JUMP_DY = 0.3;
     private static final Statistic[] MOVE_STATS = {
             Statistic.WALK_ONE_CM,
             Statistic.SPRINT_ONE_CM,
@@ -210,38 +218,94 @@ public class ConnectionListener implements Listener {
         if (msg != null) Bukkit.broadcast(FormatUtil.parse(player, msg));
     }
 
+    public boolean verifyPendingJoin(Player player) {
+        if (player == null || pendingJoins.isEmpty()) return false;
+        UUID uuid = player.getUniqueId();
+        PendingJoin pending = pendingJoins.remove(uuid);
+        if (pending == null) return false;
+        if (pending.stayTask != null) {
+            pending.stayTask.cancel();
+        }
+        if (player.isOnline()) {
+            releaseJoinBroadcast(player, pending.firstJoin);
+        }
+        return true;
+    }
+
+    private static float wrappedAngleDelta(float a, float b) {
+        float diff = Math.abs(a - b) % 360.0f;
+        return diff > 180.0f ? 360.0f - diff : diff;
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onFirstJoinMove(PlayerMoveEvent event) {
         if (pendingJoins.isEmpty()) return;
-        Location to = event.getTo();
-        if (to == null) return;
-        Location from = event.getFrom();
-        if (from.getBlockX() == to.getBlockX() && from.getBlockZ() == to.getBlockZ() && from.getWorld() == to.getWorld()) {
-            return;
-        }
-
         Player player = event.getPlayer();
         UUID uuid = player.getUniqueId();
         PendingJoin pending = pendingJoins.get(uuid);
         if (pending == null || !pending.ready) return;
 
+        Location to = event.getTo();
+        if (to == null) return;
+        Location from = event.getFrom();
         Location origin = pending.origin;
-        double minBlocks = Math.max(0.0, plugin.getConfig().getDouble("join_messages.first-join.min_move_blocks", 5.0));
-        boolean movedEnough;
+
+        boolean verified = false;
         if (origin == null || origin.getWorld() != to.getWorld()) {
-            movedEnough = true;
+            verified = true;
         } else {
+            // 1. Walked >= min_move_blocks horizontally
+            double minBlocks = Math.max(0.0, plugin.getConfig().getDouble("join_messages.first-join.min_move_blocks", 5.0));
             double dx = to.getX() - origin.getX();
             double dz = to.getZ() - origin.getZ();
-            movedEnough = (dx * dx + dz * dz) >= (minBlocks * minBlocks);
+            if ((dx * dx + dz * dz) >= (minBlocks * minBlocks)) {
+                verified = true;
+            }
+            // 2. Looked around with mouse (yaw or pitch rotation from settled spawn orientation)
+            if (!verified) {
+                float dYaw = wrappedAngleDelta(to.getYaw(), origin.getYaw());
+                float dPitch = Math.abs(to.getPitch() - origin.getPitch());
+                if (dYaw >= MIN_LOOK_YAW_DEG || dPitch >= MIN_LOOK_PITCH_DEG) {
+                    verified = true;
+                }
+            }
+            // 3. Jumped in place
+            if (!verified && (to.getY() - from.getY()) > MIN_JUMP_DY) {
+                verified = true;
+            }
         }
 
-        if (movedEnough && pendingJoins.remove(uuid, pending)) {
+        if (verified && pendingJoins.remove(uuid, pending)) {
             if (pending.stayTask != null) {
                 pending.stayTask.cancel();
             }
             releaseJoinBroadcast(player, pending.firstJoin);
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPendingCommand(PlayerCommandPreprocessEvent event) {
+        if (pendingJoins.isEmpty()) return;
+        verifyPendingJoin(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPendingInteract(PlayerInteractEvent event) {
+        if (pendingJoins.isEmpty()) return;
+        if (event.getAction() == Action.PHYSICAL) return;
+        verifyPendingJoin(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPendingSneak(PlayerToggleSneakEvent event) {
+        if (pendingJoins.isEmpty() || !event.isSneaking()) return;
+        verifyPendingJoin(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPendingHotbarScroll(PlayerItemHeldEvent event) {
+        if (pendingJoins.isEmpty()) return;
+        verifyPendingJoin(event.getPlayer());
     }
 
     private void broadcastFirstJoin(Player player) {

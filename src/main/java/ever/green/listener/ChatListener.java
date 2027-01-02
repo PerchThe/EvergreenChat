@@ -383,6 +383,11 @@ public class ChatListener implements Listener {
             return;
         }
 
+        // Release any pending welcome/join broadcast right above their first chat message
+        if (plugin.getConnectionListener() != null) {
+            plugin.getConnectionListener().verifyPendingJoin(player);
+        }
+
         String sanitizedMessage = FormatUtil.stripInternalTokens(FormatUtil.stripMagicCodes(rawMessage));
 
         if (channelName.equalsIgnoreCase("party")) {
